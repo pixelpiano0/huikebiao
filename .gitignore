@@ -1,7 +1,10 @@
 *.apk
 *.keystore
 *.jks
+.keystore/
+.toolchain/
 out/
+app/assets/
 build/
 .gradle/
 node_modules/

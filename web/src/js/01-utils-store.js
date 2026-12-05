@@ -1,0 +1,351 @@
+/* ================= 01. 基础工具与状态存储 ================= */
+const APP_VERSION = '__APP_VERSION__';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const parseYmd = s => { const [y, m, d] = String(s || '').split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1); };
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const mondayOf = d => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+const sameDay = (a, b) => ymd(a) === ymd(b);
+const WEEK_CN = ['一', '二', '三', '四', '五', '六', '日'];
+const hm2min = s => { const a = String(s || '0:0').split(':').map(Number); return (a[0] || 0) * 60 + (a[1] || 0); };
+const min2hm = m => pad(Math.floor(m / 60) % 24) + ':' + pad(m % 60);
+const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+const hue = str => { let h = 0; const s = String(str || ''); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return 190 + (h % 150); };
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+const LS_KEY = 'csuft-timetable-v1';
+const CSUFT_DEFAULT_PERIODS = [
+  { n: 1, s: '08:00', e: '08:45' }, { n: 2, s: '08:55', e: '09:40' },
+  { n: 3, s: '10:00', e: '10:45' }, { n: 4, s: '10:55', e: '11:40' },
+  { n: 5, s: '14:00', e: '14:45' }, { n: 6, s: '14:55', e: '15:40' },
+  { n: 7, s: '16:00', e: '16:45' }, { n: 8, s: '16:55', e: '17:40' },
+  { n: 9, s: '19:00', e: '19:45' }, { n: 10, s: '19:55', e: '20:40' }
+];
+const DEFAULT_PREFS = {
+  reminderMins: 0,          // 0=关闭, 10/15/20/30=课前提前分钟数
+  reminderCustom: true,     // 自建任务是否也提醒
+  agendaInGrid: true,       // 带具体时间的「日程」映射显示在周课表
+  silentRefresh: true,      // 优先静默同步门户并对比调课差异
+  autoSyncPeriods: true,    // 导入门户时自动校准节次作息时间
+  widgetTheme: 'light',     // 'light' | 'dark' | 'follow'
+  widgetAlpha: 100          // 100 | 85 | 70 | 55
+};
+const DEFAULT_DATA = {
+  version: 2,
+  updatedAt: '',
+  periods: JSON.parse(JSON.stringify(CSUFT_DEFAULT_PERIODS)),
+  courses: [],
+  events: [],
+  prefs: Object.assign({}, DEFAULT_PREFS)
+};
+const clone = o => JSON.parse(JSON.stringify(o));
+
+function load() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (!raw) return clone(DEFAULT_DATA);
+    const d = JSON.parse(raw);
+    if (!d || !Array.isArray(d.courses) || !Array.isArray(d.periods) || !d.periods.length) return clone(DEFAULT_DATA);
+    d.events = Array.isArray(d.events) ? d.events : [];
+    d.prefs = Object.assign({}, DEFAULT_PREFS, d.prefs || {});
+    return d;
+  } catch (e) { return clone(DEFAULT_DATA); }
+}
+
+let data = load();
+const state = {
+  tab: 'week',
+  weekOffset: 0,
+  theme: localStorage.getItem('tt-theme') || 'light',
+  syncing: false
+};
+const uid = () => 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+function save() {
+  data.updatedAt = new Date().toISOString();
+  data.prefs = Object.assign({}, DEFAULT_PREFS, data.prefs || {});
+  try { localStorage.setItem(LS_KEY, JSON.stringify(data)); } catch (e) { toast('保存失败：存储空间不足'); }
+  syncWidget();
+}
+
+/** 同步课表、小组件样式与本地提醒闹钟给原生层 */
+function syncWidget() {
+  try {
+    if (window.Android && window.Android.saveWidgetData) {
+      window.Android.saveWidgetData(JSON.stringify(data));
+    }
+  } catch (e) {}
+}
+
+function toast(msg, dur = 1900) {
+  const t = $('#toast');
+  if (!t) return;
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove('show'), dur);
+}
+
+async function copyText(text) {
+  try { if (window.Android && window.Android.copyText) { window.Android.copyText(text); return true; } } catch (e) {}
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) { return false; }
+}
+
+function saveOrDownloadFile(filename, mimeType, content) {
+  if (window.Android && window.Android.saveOrShareFile) {
+    try {
+      window.Android.saveOrShareFile(filename, mimeType, content);
+      return;
+    } catch (e) {}
+  }
+  const blob = new Blob([content], { type: mimeType });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+  toast('已触发下载：' + filename);
+}
+
+/* ================= 节次、日期与完成状态 ================= */
+const TASK_HUES = [215, 275, 325, 25, 150, 190];
+
+function courseHue(c) {
+  return (c.hue !== undefined && c.hue !== null) ? c.hue : hue(c.name);
+}
+
+function periodRange(start, span) {
+  const p = data.periods;
+  const a = p[Math.max(0, Math.min(p.length - 1, (start || 1) - 1))];
+  const b = p[Math.max(0, Math.min(p.length - 1, (start || 1) + Math.max(1, span || 1) - 2))];
+  return { s: a.s, e: b.e, text: a.s + ' – ' + b.e };
+}
+
+function minutesToPeriodStart(min) {
+  let best = 1, bestDiff = 1e9;
+  data.periods.forEach(p => {
+    const diff = Math.abs(hm2min(p.s) - min);
+    if (diff < bestDiff) { bestDiff = diff; best = p.n; }
+  });
+  return best;
+}
+
+function minutesToPeriodEnd(min) {
+  let best = 1;
+  data.periods.forEach(p => { if (hm2min(p.s) <= min) best = p.n; });
+  return best;
+}
+
+function courseInWeek(c, a, b) {
+  if (!c.dates || !c.dates.length) return true;
+  return c.dates.some(d => d >= a && d <= b);
+}
+
+function courseOnDate(c, d) {
+  if (!c.dates || !c.dates.length) return true;
+  return c.dates.indexOf(ymd(d)) >= 0;
+}
+
+function coursesOfDay(day) {
+  return data.courses.filter(c => c.day === day).sort((a, b) => a.start - b.start);
+}
+
+function eventOnDate(e, d) {
+  if (!e || !e.date) return false;
+  const base = parseYmd(e.date);
+  if (e.repeat === 'weekly') {
+    const d0 = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    return base.getDay() === d0.getDay() && d0 >= base;
+  }
+  return sameDay(base, d);
+}
+
+/** 某门课/自建任务在指定日期是否已打勾完成 */
+function isCourseDoneOn(c, dateStr) {
+  if (!c) return false;
+  const arr = c.doneDates || [];
+  if (dateStr && arr.indexOf(dateStr) >= 0) return true;
+  return !!c.done;
+}
+
+function toggleCourseDone(id, dateStr) {
+  const c = data.courses.find(x => x.id === id);
+  if (!c) return false;
+  const ds = dateStr || ymd(new Date());
+  if (!Array.isArray(c.doneDates)) c.doneDates = [];
+  const idx = c.doneDates.indexOf(ds);
+  let nowDone;
+  if (idx >= 0) {
+    c.doneDates.splice(idx, 1);
+    c.done = false;
+    nowDone = false;
+  } else {
+    c.doneDates.push(ds);
+    nowDone = true;
+  }
+  save();
+  return nowDone;
+}
+
+function isEventDoneOn(ev, dateStr) {
+  if (!ev) return false;
+  const arr = ev.doneDates || [];
+  if (dateStr && arr.indexOf(dateStr) >= 0) return true;
+  return !!ev.done;
+}
+
+function toggleEventDone(id, dateStr) {
+  const ev = data.events.find(x => x.id === id);
+  if (!ev) return false;
+  const ds = dateStr || ev.date || ymd(new Date());
+  if (!Array.isArray(ev.doneDates)) ev.doneDates = [];
+  const idx = ev.doneDates.indexOf(ds);
+  let nowDone;
+  if (idx >= 0) {
+    ev.doneDates.splice(idx, 1);
+    ev.done = false;
+    nowDone = false;
+  } else {
+    ev.doneDates.push(ds);
+    nowDone = true;
+  }
+  save();
+  return nowDone;
+}
+
+/** 将某一周内带具体钟点的「日程」转换为周课表可渲染的虚拟块 */
+function agendaEventsForWeek(mon) {
+  if (!data.prefs || !data.prefs.agendaInGrid) return [];
+  const out = [];
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(mon, i);
+    const ds = ymd(d);
+    const day = i + 1;
+    (data.events || []).forEach(ev => {
+      if (!ev.start || !/^\d{1,2}:\d{2}$/.test(ev.start)) return;
+      if (!eventOnDate(ev, d)) return;
+      const sMin = hm2min(ev.start);
+      const eMin = (ev.end && /^\d{1,2}:\d{2}$/.test(ev.end) && hm2min(ev.end) > sMin) ? hm2min(ev.end) : (sMin + 45);
+      const start = Math.min(Math.max(1, minutesToPeriodStart(sMin)), data.periods.length);
+      const endP = Math.max(start, minutesToPeriodEnd(eMin));
+      const span = Math.min(data.periods.length - start + 1, Math.max(1, endP - start + 1));
+      out.push({
+        id: 'ag:' + ev.id + ':' + ds,
+        eventId: ev.id,
+        eventDate: ds,
+        fromAgenda: true,
+        custom: true,
+        name: ev.title,
+        room: ev.note || (ev.start + (ev.end ? '–' + ev.end : '')),
+        day,
+        start,
+        span,
+        hue: 35,
+        dates: [ds],
+        doneDates: Array.isArray(ev.doneDates) ? ev.doneDates.slice() : []
+      });
+    });
+  }
+  return out;
+}
+
+/* ================= 导出标准 .ics 日历文件 ================= */
+function icsEscape(s) {
+  return String(s || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
+}
+
+function toIcsLocalDT(dateStr, hmStr) {
+  const d = String(dateStr || '').replace(/-/g, '');
+  const parts = String(hmStr || '08:00').split(':');
+  return d + 'T' + pad(parts[0] || 0) + pad(parts[1] || 0) + '00';
+}
+
+function buildIcsCalendar() {
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//HuiKeBiao//CSUFT Timetable//CN',
+    'CALSCALE:GREGORIAN',
+    'X-WR-CALNAME:绘课表',
+    'X-WR-TIMEZONE:Asia/Shanghai'
+  ];
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const remind = (data.prefs && +data.prefs.reminderMins > 0) ? +data.prefs.reminderMins : 0;
+  let count = 0;
+
+  const monNow = mondayOf(new Date());
+  (data.courses || []).forEach(c => {
+    const r = periodRange(c.start, c.span);
+    let targetDates = (c.dates && c.dates.length) ? c.dates.slice() : [];
+    // 对没有具体日期的每周固定任务/手动课程，生成近 16 周实例
+    if (!targetDates.length) {
+      for (let w = 0; w < 16; w++) {
+        const mon = addDays(monNow, w * 7);
+        targetDates.push(ymd(addDays(mon, (c.day || 1) - 1)));
+      }
+    }
+    targetDates.forEach(ds => {
+      count++;
+      lines.push('BEGIN:VEVENT');
+      lines.push('UID:' + c.id + '-' + ds + '@huikebiao.local');
+      lines.push('DTSTAMP:' + stamp);
+      lines.push('DTSTART;TZID=Asia/Shanghai:' + toIcsLocalDT(ds, r.s));
+      lines.push('DTEND;TZID=Asia/Shanghai:' + toIcsLocalDT(ds, r.e));
+      lines.push('SUMMARY:' + icsEscape((c.custom ? '[任务] ' : '') + c.name));
+      if (c.room) lines.push('LOCATION:' + icsEscape(c.room));
+      const desc = ['第 ' + c.start + '–' + (c.start + c.span - 1) + ' 节'];
+      if (c.teacher) desc.push('教师：' + c.teacher);
+      lines.push('DESCRIPTION:' + icsEscape(desc.join(' · ')));
+      if (remind > 0) {
+        lines.push('BEGIN:VALARM');
+        lines.push('ACTION:DISPLAY');
+        lines.push('DESCRIPTION:' + icsEscape('即将开始：' + c.name));
+        lines.push('TRIGGER:-PT' + remind + 'M');
+        lines.push('END:VALARM');
+      }
+      lines.push('END:VEVENT');
+    });
+  });
+
+  (data.events || []).forEach(ev => {
+    if (!ev.date) return;
+    count++;
+    lines.push('BEGIN:VEVENT');
+    lines.push('UID:ev-' + ev.id + '@huikebiao.local');
+    lines.push('DTSTAMP:' + stamp);
+    if (ev.start && /^\d{1,2}:\d{2}$/.test(ev.start)) {
+      const endHm = (ev.end && /^\d{1,2}:\d{2}$/.test(ev.end)) ? ev.end : min2hm(hm2min(ev.start) + 60);
+      lines.push('DTSTART;TZID=Asia/Shanghai:' + toIcsLocalDT(ev.date, ev.start));
+      lines.push('DTEND;TZID=Asia/Shanghai:' + toIcsLocalDT(ev.date, endHm));
+    } else {
+      const d0 = ev.date.replace(/-/g, '');
+      const d1 = ymd(addDays(parseYmd(ev.date), 1)).replace(/-/g, '');
+      lines.push('DTSTART;VALUE=DATE:' + d0);
+      lines.push('DTEND;VALUE=DATE:' + d1);
+    }
+    if (ev.repeat === 'weekly') lines.push('RRULE:FREQ=WEEKLY;COUNT=16');
+    lines.push('SUMMARY:' + icsEscape('[日程] ' + ev.title));
+    if (ev.note) lines.push('DESCRIPTION:' + icsEscape(ev.note));
+    lines.push('END:VEVENT');
+  });
+
+  lines.push('END:VCALENDAR');
+  return { content: lines.join('\r\n'), count };
+}
+
+/* ================= 诊断日志 ================= */
+function jsDiag(msg) {
+  try {
+    const arr = JSON.parse(localStorage.getItem('diag-js') || '[]');
+    const t = new Date();
+    arr.push(pad(t.getHours()) + ':' + pad(t.getMinutes()) + ':' + pad(t.getSeconds()) + ' ' + msg);
+    while (arr.length > 50) arr.shift();
+    localStorage.setItem('diag-js', JSON.stringify(arr));
+  } catch (e) {}
+  try { if (window.Android && window.Android.log) window.Android.log(msg); } catch (e) {}
+}
+

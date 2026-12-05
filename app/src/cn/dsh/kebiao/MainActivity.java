@@ -2,27 +2,66 @@ package cn.dsh.kebiao;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Toast;
 
 import org.json.JSONObject;
 
+import java.io.OutputStream;
+import java.lang.ref.WeakReference;
+
+import cn.dsh.kebiao.checkin.CheckinAuth;
+import cn.dsh.kebiao.checkin.CheckinCore;
+import cn.dsh.kebiao.checkin.CheckinNotify;
+import cn.dsh.kebiao.checkin.CheckinScheduler;
+import cn.dsh.kebiao.checkin.CheckinStore;
+
 public class MainActivity extends Activity {
 
+    private static final int REQ_PORTAL = 1001;
+    private static final int REQ_NOTIF_PERM = 1002;
+    private static final int REQ_SAVE_DOC = 1003;
+
+    private static WeakReference<MainActivity> activeInstance;
+
     private WebView webView;
+    private WebView silentWeb;
+    private boolean silentDone = false;
+    private boolean pageReady = false;
+    private String pendingOpenTab = null;
+    private byte[] pendingSaveBytes;
+
     private android.widget.FrameLayout host;
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    public static void notifyCheckinUpdatedFromBg() {
+        MainActivity inst = activeInstance != null ? activeInstance.get() : null;
+        if (inst != null) {
+            inst.pushCheckinStateToWeb(true);
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        activeInstance = new WeakReference<MainActivity>(this);
         Diag.init(this);
         Diag.add("main", "onCreate");
+        CheckinNotify.ensureChannels(this);
+        CheckinScheduler.scheduleAll(this);
+        captureIntentTab(getIntent());
 
         webView = new WebView(this);
         WebSettings s = webView.getSettings();
@@ -35,6 +74,7 @@ public class MainActivity extends Activity {
         s.setSupportZoom(false);
         s.setBuiltInZoomControls(false);
         s.setTextZoom(100);
+        webView.setOverScrollMode(android.view.View.OVER_SCROLL_NEVER);
 
         webView.setWebChromeClient(new WebChromeClient());
         webView.setWebViewClient(new WebViewClient() {
@@ -42,9 +82,15 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
                 return false;
             }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                pageReady = true;
+                flushPendingTab();
+            }
         });
-        applyBarStyle(false);
         enableEdgeToEdge();
+        applyBarStyle(false);
         webView.addJavascriptInterface(new Bridge(), "Android");
         webView.loadUrl("file:///android_asset/index.html");
 
@@ -55,12 +101,11 @@ public class MainActivity extends Activity {
         setContentView(host);
         applyInsetsFromWindow(0);
 
-        // 把系统栏真实高度传给页面，彻底躲开状态栏和手势条
         webView.setOnApplyWindowInsetsListener(new android.view.View.OnApplyWindowInsetsListener() {
             @Override
             public android.view.WindowInsets onApplyWindowInsets(android.view.View v, android.view.WindowInsets insets) {
                 int top, bottom;
-                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                if (Build.VERSION.SDK_INT >= 30) {
                     android.graphics.Insets sb = insets.getInsets(
                         android.view.WindowInsets.Type.systemBars()
                             | android.view.WindowInsets.Type.displayCutout());
@@ -76,16 +121,349 @@ public class MainActivity extends Activity {
         });
     }
 
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        captureIntentTab(intent);
+        flushPendingTab();
+    }
+
+    private void captureIntentTab(Intent it) {
+        if (it == null) return;
+        String tab = it.getStringExtra("openTab");
+        if (tab != null && tab.length() > 0) {
+            pendingOpenTab = tab;
+            it.removeExtra("openTab");
+        }
+    }
+
+    private void flushPendingTab() {
+        if (!pageReady || webView == null || pendingOpenTab == null) return;
+        final String t = pendingOpenTab;
+        pendingOpenTab = null;
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (webView != null) {
+                    webView.evaluateJavascript("try{window.switchTab&&window.switchTab(" + JSONObject.quote(t) + ");}catch(e){}", null);
+                }
+            }
+        });
+    }
+
+    public void pushCheckinStateToWeb(final boolean queryRemoteToo) {
+        final String snap = CheckinStore.toStateJson(this);
+        injectJsonCallback("__onCheckinStateUpdate", snap);
+        if (queryRemoteToo && CheckinStore.isLoggedIn(this)) {
+            runCheckinStatusQueryAsync();
+        }
+    }
+
+    private void runCheckinStatusQueryAsync() {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                JSONObject out = new JSONObject();
+                try {
+                    String token = CheckinAuth.getValidToken(MainActivity.this);
+                    CheckinCore.Res r = CheckinCore.queryStatus(token);
+                    out.put("ok", true);
+                    out.put("signed", r.ok);
+                    out.put("msg", r.msg);
+                    out.put("signTime", r.signTime);
+                    if (r.ok) {
+                        CheckinStore.setLast(MainActivity.this, true, r.msg, null, -1);
+                    }
+                } catch (CheckinAuth.NeedLogin nl) {
+                    try {
+                        out.put("ok", false);
+                        out.put("needLogin", true);
+                        out.put("msg", nl.getMessage());
+                    } catch (Exception ignored) {}
+                } catch (Exception e) {
+                    try {
+                        out.put("ok", false);
+                        out.put("msg", e.getMessage());
+                    } catch (Exception ignored) {}
+                }
+                try {
+                    out.put("state", new JSONObject(CheckinStore.toStateJson(MainActivity.this)));
+                } catch (Exception ignored) {}
+                injectJsonCallback("__onCheckinQueryDone", out.toString());
+            }
+        }).start();
+    }
+
     public class Bridge {
         @JavascriptInterface
         public void openPortal() {
             runOnUiThread(new Runnable() {
                 @Override public void run() {
-                    startActivityForResult(new Intent(MainActivity.this, PortalActivity.class), 1001);
+                    destroySilentWeb();
+                    Intent it = new Intent(MainActivity.this, PortalActivity.class);
+                    it.putExtra("mode", "portal");
+                    startActivityForResult(it, REQ_PORTAL);
                 }
             });
         }
 
+        /** 打开统一身份认证页（一次登录同时打通平安打卡与课表；可指定是否顺带同步课表） */
+        @JavascriptInterface
+        public void openUnifiedAuth(final boolean syncTimetableToo) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    destroySilentWeb();
+                    Intent it = new Intent(MainActivity.this, PortalActivity.class);
+                    it.putExtra("mode", "unified_auth");
+                    it.putExtra("alsoSyncTimetable", syncTimetableToo);
+                    startActivityForResult(it, REQ_PORTAL);
+                }
+            });
+        }
+
+        /** 后台静默同步门户课表：复用系统 WebView 同源登录态，过期自动通知前端回退登录页 */
+        @JavascriptInterface
+        public void silentSyncPortal() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    startSilentPortalSync();
+                }
+            });
+        }
+
+        // ---------- 平安打卡原生桥接 ----------
+        @JavascriptInterface
+        public String getCheckinState() {
+            return CheckinStore.toStateJson(MainActivity.this);
+        }
+
+        /** 尝试直接复用当前 WebView 已有的 CAS TGC 免输密码开通平安打卡 */
+        @JavascriptInterface
+        public void trySilentBindCheckin() {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    JSONObject res = new JSONObject();
+                    try {
+                        String tgc = CheckinAuth.extractWebViewCasTgc();
+                        if (tgc.isEmpty()) {
+                            res.put("ok", false);
+                            res.put("needInteractive", true);
+                            res.put("msg", "当前未检测到活跃的统一认证会话，请完成一次登录");
+                        } else {
+                            CheckinAuth.loginWithCasTgc(MainActivity.this, tgc, "统一身份认证（复用课表登录态）");
+                            res.put("ok", true);
+                            res.put("msg", "已复用课表统一认证会话，成功开通平安打卡自动续期");
+                        }
+                    } catch (Exception e) {
+                        try {
+                            res.put("ok", false);
+                            res.put("needInteractive", true);
+                            res.put("msg", e.getMessage());
+                        } catch (Exception ignored) {}
+                    }
+                    try {
+                        res.put("state", new JSONObject(CheckinStore.toStateJson(MainActivity.this)));
+                    } catch (Exception ignored) {}
+                    injectJsonCallback("__onCheckinLoginDone", res.toString());
+                    if (res.optBoolean("ok", false)) {
+                        runCheckinStatusQueryAsync();
+                    }
+                }
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void checkinSendSms(final String phone) {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    JSONObject res = new JSONObject();
+                    try {
+                        CheckinAuth.loginSendSms(phone != null ? phone.trim() : "");
+                        res.put("ok", true);
+                        res.put("msg", "验证码已发送，请注意查收短信");
+                    } catch (Exception e) {
+                        try {
+                            res.put("ok", false);
+                            res.put("msg", e.getMessage());
+                        } catch (Exception ignored) {}
+                    }
+                    injectJsonCallback("__onCheckinSmsSent", res.toString());
+                }
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void checkinVerifySms(final String phone, final String code) {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    JSONObject res = new JSONObject();
+                    try {
+                        CheckinAuth.loginWithSms(MainActivity.this,
+                                phone != null ? phone.trim() : "",
+                                code != null ? code.trim() : "");
+                        res.put("ok", true);
+                        res.put("msg", "登录成功！已同时打通平安打卡自动续期与课表免密认证");
+                    } catch (Exception e) {
+                        try {
+                            res.put("ok", false);
+                            res.put("msg", e.getMessage());
+                        } catch (Exception ignored) {}
+                    }
+                    try {
+                        res.put("state", new JSONObject(CheckinStore.toStateJson(MainActivity.this)));
+                    } catch (Exception ignored) {}
+                    injectJsonCallback("__onCheckinLoginDone", res.toString());
+                    if (res.optBoolean("ok", false)) {
+                        runCheckinStatusQueryAsync();
+                    }
+                }
+            }).start();
+        }
+
+        @JavascriptInterface
+        public String checkinLogout() {
+            CheckinStore.clearTokens(MainActivity.this);
+            CheckinScheduler.cancelAll(MainActivity.this);
+            CheckinStore.addLog(MainActivity.this, "已退出平安打卡登录绑定");
+            return CheckinStore.toStateJson(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void checkinQueryStatus() {
+            runCheckinStatusQueryAsync();
+        }
+
+        @JavascriptInterface
+        public void checkinRunNow() {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    JSONObject out = new JSONObject();
+                    try {
+                        String token = CheckinAuth.getValidToken(MainActivity.this);
+                        CheckinCore.Res r = CheckinCore.runOnce(token, true, new CheckinCore.StepListener() {
+                            @Override
+                            public void onStep(String action, String detail) {
+                                try {
+                                    JSONObject prog = new JSONObject();
+                                    prog.put("action", action);
+                                    prog.put("detail", detail);
+                                    injectJsonCallback("__onCheckinProgress", prog.toString());
+                                } catch (Exception ignored) {}
+                            }
+                        });
+                        CheckinStore.setLast(MainActivity.this, r.ok, r.msg, r.roomName, r.dist, r.errCode, r.errMsg);
+                        CheckinStore.addRecord(MainActivity.this, r.ok, r.msg, r.errCode, r.errMsg);
+                        CheckinStore.addLog(MainActivity.this, "手动打卡：" + r.msg);
+                        out.put("ok", r.ok);
+                        out.put("msg", r.msg);
+                        out.put("errCode", r.errCode);
+                        out.put("errMsg", r.errMsg);
+                        out.put("dist", r.dist);
+                    } catch (CheckinAuth.NeedLogin nl) {
+                        String m = nl.getMessage();
+                        CheckinStore.setLast(MainActivity.this, false, m, null, -1, "401", m);
+                        CheckinStore.addRecord(MainActivity.this, false, m, "401", m);
+                        CheckinStore.addLog(MainActivity.this, "手动打卡：登录已失效");
+                        try {
+                            out.put("ok", false);
+                            out.put("needLogin", true);
+                            out.put("errCode", "401");
+                            out.put("errMsg", m);
+                            out.put("msg", m);
+                        } catch (Exception ignored) {}
+                    } catch (Exception e) {
+                        String em = e.getMessage() != null ? e.getMessage() : e.toString();
+                        String m = "执行异常：" + em;
+                        CheckinStore.setLast(MainActivity.this, false, m, null, -1, "NET_ERR", em);
+                        CheckinStore.addLog(MainActivity.this, "手动打卡：" + m);
+                        try {
+                            out.put("ok", false);
+                            out.put("errCode", "NET_ERR");
+                            out.put("errMsg", em);
+                            out.put("msg", m);
+                        } catch (Exception ignored) {}
+                    }
+                    try {
+                        out.put("state", new JSONObject(CheckinStore.toStateJson(MainActivity.this)));
+                    } catch (Exception ignored) {}
+                    injectJsonCallback("__onCheckinRunDone", out.toString());
+                }
+            }).start();
+        }
+
+        @JavascriptInterface
+        public String setCheckinPref(final String key, final boolean val) {
+            if ("auto".equals(key)) {
+                CheckinStore.setAuto(MainActivity.this, val);
+                CheckinStore.addLog(MainActivity.this, "每日自动打卡 → " + (val ? "开启" : "关闭"));
+                if (val) requestNotificationPermission();
+            } else if ("recheck".equals(key)) {
+                CheckinStore.setRecheck(MainActivity.this, val);
+                CheckinStore.addLog(MainActivity.this, "22:35 终局复核 → " + (val ? "开启" : "关闭"));
+            } else if ("heartbeat".equals(key)) {
+                CheckinStore.setHeartbeat(MainActivity.this, val);
+                CheckinStore.addLog(MainActivity.this, "后台15分钟心跳 → " + (val ? "开启" : "关闭"));
+                if (!val) CheckinScheduler.cancelHeartbeat(MainActivity.this);
+            } else if ("exitWarn".equals(key)) {
+                CheckinStore.setExitWarn(MainActivity.this, val);
+                CheckinStore.addLog(MainActivity.this, "退出后台提醒通知 → " + (val ? "开启" : "关闭"));
+                if (val) requestNotificationPermission();
+            }
+            CheckinScheduler.scheduleAll(MainActivity.this);
+            return CheckinStore.toStateJson(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void requestBatteryWhitelist() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (CheckinStore.isBatteryWhitelisted(MainActivity.this)) {
+                        Toast.makeText(MainActivity.this, "已在电池优化白名单中（无限制）", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    try {
+                        Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                        i.setData(Uri.parse("package:" + getPackageName()));
+                        startActivity(i);
+                    } catch (Exception e) {
+                        try {
+                            startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                        } catch (Exception e2) {
+                            Toast.makeText(MainActivity.this, "请在系统设置 → 电池中手动设为无限制", Toast.LENGTH_LONG).show();
+                        }
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void openAppSettings() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                        i.setData(Uri.parse("package:" + getPackageName()));
+                        startActivity(i);
+                    } catch (Exception e) {
+                        Toast.makeText(MainActivity.this, "无法打开应用详情页", Toast.LENGTH_SHORT).show();
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String clearCheckinLogs() {
+            CheckinStore.clearLogs(MainActivity.this);
+            return CheckinStore.toStateJson(MainActivity.this);
+        }
+
+        // ---------- 原有课表与通用桥接 ----------
         @JavascriptInterface
         public String platform() {
             return "android-app";
@@ -94,6 +472,52 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void saveWidgetData(final String json) {
             try { TodayWidget.saveData(MainActivity.this, json); } catch (Throwable t) { Diag.addErr("widget", "save", t); }
+        }
+
+        @JavascriptInterface
+        public void requestNotificationPermission() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+                            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQ_NOTIF_PERM);
+                        }
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void testReminder() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (Build.VERSION.SDK_INT >= 33
+                            && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQ_NOTIF_PERM);
+                        return;
+                    }
+                    ReminderReceiver.postTestNotification(MainActivity.this);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void saveOrShareFile(final String filename, final String mimeType, final String content) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        pendingSaveBytes = (content != null ? content : "").getBytes("UTF-8");
+                        Intent it = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                        it.addCategory(Intent.CATEGORY_OPENABLE);
+                        it.setType(mimeType != null && mimeType.length() > 0 ? mimeType : "*/*");
+                        it.putExtra(Intent.EXTRA_TITLE, filename != null ? filename : "huikebiao.txt");
+                        startActivityForResult(it, REQ_SAVE_DOC);
+                    } catch (Throwable t) {
+                        Diag.addErr("main", "saveOrShareFile", t);
+                        Toast.makeText(MainActivity.this, "调起系统保存失败: " + t.getMessage(), Toast.LENGTH_SHORT).show();
+                    }
+                }
+            });
         }
 
         @JavascriptInterface
@@ -124,42 +548,163 @@ public class MainActivity extends Activity {
                 @Override public void run() {
                     android.content.ClipboardManager cm =
                         (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                    if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("portal", text));
+                    if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("huikebiao", text));
                 }
             });
+        }
+    }
+
+    private void startSilentPortalSync() {
+        Diag.add("silent", "开始静默门户同步");
+        destroySilentWeb();
+        silentDone = false;
+
+        silentWeb = new WebView(this);
+        WebSettings s = silentWeb.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+        silentWeb.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return false;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, final String url) {
+                if (silentDone || silentWeb == null) return;
+                Diag.add("silent", "onPageFinished " + url);
+                if (url != null && url.indexOf("cas.csuft.edu.cn") >= 0) {
+                    finishSilentSync("{\"needLogin\":true,\"reason\":\"redirected_to_cas\"}");
+                    return;
+                }
+                if (url != null && url.indexOf("portal.csuft.edu.cn") >= 0) {
+                    view.evaluateJavascript(PortalScripts.HOOK_JS, null);
+                    handler.postDelayed(new Runnable() {
+                        @Override public void run() {
+                            if (!silentDone && silentWeb != null) {
+                                silentWeb.evaluateJavascript(PortalScripts.buildGrabJs("SilentPortalBridge"), null);
+                            }
+                        }
+                    }, 350);
+                }
+            }
+
+            @Override
+            public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
+                if (!silentDone && failingUrl != null && failingUrl.indexOf("portal.csuft.edu.cn") >= 0) {
+                    finishSilentSync("{\"fatal\":\"网络错误: " + description + "\"}");
+                }
+            }
+        });
+        silentWeb.addJavascriptInterface(new Object() {
+            @JavascriptInterface
+            public void done(final String payload) {
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        finishSilentSync(payload);
+                    }
+                });
+            }
+        }, "SilentPortalBridge");
+
+        handler.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (!silentDone) {
+                    finishSilentSync("{\"needLogin\":true,\"reason\":\"timeout\"}");
+                }
+            }
+        }, 15000);
+
+        silentWeb.loadUrl("https://portal.csuft.edu.cn/main.html#/ScheduleCenter");
+    }
+
+    private void finishSilentSync(String payload) {
+        if (silentDone) return;
+        silentDone = true;
+        destroySilentWeb();
+        String safe = (payload != null && payload.length() > 0) ? payload : "{\"needLogin\":true}";
+        Diag.add("silent", "完成 bytes=" + safe.length());
+        injectJsonCallback("__onSilentPortalResult", safe);
+    }
+
+    private void destroySilentWeb() {
+        if (silentWeb != null) {
+            try {
+                silentWeb.stopLoading();
+                silentWeb.destroy();
+            } catch (Throwable ignored) {}
+            silentWeb = null;
+        }
+    }
+
+    private void injectJsonCallback(final String fnName, final String text) {
+        if (webView == null || text == null) return;
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (webView == null) return;
+                final int CHUNK = 120000;
+                webView.evaluateJavascript("window.__portalBuf = '';", null);
+                for (int i = 0; i < text.length(); i += CHUNK) {
+                    String part = text.substring(i, Math.min(text.length(), i + CHUNK));
+                    String q;
+                    try { q = JSONObject.quote(part); } catch (Exception e) { return; }
+                    webView.evaluateJavascript("window.__portalBuf += " + q + ";", null);
+                }
+                webView.evaluateJavascript(
+                    "try{ window." + fnName + " && window." + fnName + "(window.__portalBuf); }catch(e){ console.error(e); }",
+                    null);
+            }
+        });
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_NOTIF_PERM && webView != null) {
+            boolean ok = grantResults != null && grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            webView.evaluateJavascript("window.__onNotifPermResult && window.__onNotifPermResult(" + ok + ");", null);
         }
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == 1001 && resultCode == RESULT_OK && data != null) {
+        if (requestCode == REQ_PORTAL && resultCode == RESULT_OK && data != null) {
+            boolean bound = data.getBooleanExtra("checkinBound", false);
             String path = data.getStringExtra("payloadPath");
-            if (path == null) return;
-            String payload;
-            try {
-                payload = readFile(path);
-            } catch (Throwable t) {
-                return;
-            }
-            if (payload == null || payload.length() == 0) { Diag.add("main", "payload 为空"); return; }
-            Diag.add("main", "读到大 JSON " + payload.length() + " 字节");
-            // 大 JSON 分片注入，避免单次 evaluateJavascript 过长
-            final String text = payload;
-            runOnUiThread(new Runnable() {
-                @Override public void run() {
-                    final int CHUNK = 120000;
-                    webView.evaluateJavascript("window.__portalBuf = '';", null);
-                    for (int i = 0; i < text.length(); i += CHUNK) {
-                        String part = text.substring(i, Math.min(text.length(), i + CHUNK));
-                        String q;
-                        try { q = JSONObject.quote(part); } catch (Exception e) { return; }
-                        webView.evaluateJavascript("window.__portalBuf += " + q + ";", null);
+            if (path != null) {
+                try {
+                    String payload = readFile(path);
+                    if (payload != null && payload.length() > 0) {
+                        Diag.add("main", "读到大 JSON " + payload.length() + " 字节");
+                        injectJsonCallback("__importPortal", payload);
                     }
-                    webView.evaluateJavascript(
-                        "try{ window.__importPortal(window.__portalBuf); }catch(e){ alert('导入失败: '+e); }", null);
+                } catch (Throwable ignored) {}
+            }
+            if (bound || CheckinStore.isLoggedIn(this)) {
+                pushCheckinStateToWeb(true);
+            }
+        } else if (requestCode == REQ_SAVE_DOC) {
+            byte[] bytes = pendingSaveBytes;
+            pendingSaveBytes = null;
+            if (resultCode == RESULT_OK && data != null && data.getData() != null && bytes != null) {
+                Uri uri = data.getData();
+                try {
+                    OutputStream os = getContentResolver().openOutputStream(uri);
+                    if (os != null) {
+                        os.write(bytes);
+                        os.flush();
+                        os.close();
+                        Toast.makeText(this, "文件已保存", Toast.LENGTH_SHORT).show();
+                    }
+                } catch (Throwable t) {
+                    Diag.addErr("main", "saveDoc", t);
+                    Toast.makeText(this, "保存失败: " + t.getMessage(), Toast.LENGTH_LONG).show();
                 }
-            });
+            }
         }
     }
 
@@ -190,9 +735,8 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** 直接读窗口 insets 给容器加内边距；系统可能延迟一段时间才给出，所以重试几次 */
     private void applyInsetsFromWindow(final int attempt) {
-        if (android.os.Build.VERSION.SDK_INT < 30) return;
+        if (Build.VERSION.SDK_INT < 30) return;
         try {
             android.view.WindowInsets wi = getWindow().getDecorView().getRootWindowInsets();
             if (wi == null) {
@@ -213,17 +757,20 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** 全面屏：页面铺到状态栏和手势条下面，再由页面的 CSS 变量补内边距 */
     private void enableEdgeToEdge() {
         try {
             android.view.Window w = getWindow();
-            if (android.os.Build.VERSION.SDK_INT >= 30) {
+            if (Build.VERSION.SDK_INT >= 30) {
                 w.setDecorFitsSystemWindows(false);
             } else {
                 w.getDecorView().setSystemUiVisibility(
                     android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                         | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                         | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+            }
+            if (Build.VERSION.SDK_INT >= 29) {
+                w.setNavigationBarContrastEnforced(false);
+                w.setStatusBarContrastEnforced(false);
             }
             w.setStatusBarColor(android.graphics.Color.TRANSPARENT);
             w.setNavigationBarColor(android.graphics.Color.TRANSPARENT);
@@ -242,25 +789,26 @@ public class MainActivity extends Activity {
         lastTop = t; lastBottom = b;
         Diag.add("main", "insets top=" + t + " bottom=" + b);
         if (webView == null) return;
-        // 直接给 WebView 加内边距：系统栏区域留给窗口背景，页面视口不再被遮挡
         runOnUiThread(new Runnable() {
             @Override public void run() {
                 if (webView == null) return;
-                int topPx = Math.round(t * d);
-                int botPx = Math.round(b * d);
-                if (host != null) host.setPadding(0, topPx, 0, botPx);
+                int topPxVal = Math.round(t * d);
+                int botPxVal = Math.round(b * d);
+                if (host != null) host.setPadding(0, topPxVal, 0, botPxVal);
             }
         });
     }
 
-    /** 让系统状态栏/导航栏和页面同色，避免底部出现一条突兀的色带 */
     private void applyBarStyle(boolean dark) {
         try {
             android.view.Window w = getWindow();
             int bg = dark ? android.graphics.Color.parseColor("#0F1216")
                           : android.graphics.Color.parseColor("#F4F5F7");
-            int nav = dark ? android.graphics.Color.parseColor("#0F1216")
-                           : android.graphics.Color.WHITE;
+            int nav = dark ? android.graphics.Color.parseColor("#10141A")
+                           : android.graphics.Color.parseColor("#FAFBFC");
+            if (Build.VERSION.SDK_INT >= 29) {
+                w.setNavigationBarContrastEnforced(false);
+            }
             w.setStatusBarColor(bg);
             w.setNavigationBarColor(nav);
             w.getDecorView().setBackgroundColor(bg);
@@ -269,7 +817,7 @@ public class MainActivity extends Activity {
             int flags = v.getSystemUiVisibility();
             if (dark) flags &= ~android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
             else flags |= android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-            if (android.os.Build.VERSION.SDK_INT >= 26) {
+            if (Build.VERSION.SDK_INT >= 26) {
                 if (dark) flags &= ~android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
                 else flags |= android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
             }
@@ -280,14 +828,39 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        CheckinScheduler.cancelHeartbeat(this);
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         applyInsetsFromWindow(0);
+        CheckinScheduler.scheduleAll(this);
+        TodayWidget.refreshAll(this);
+        if (pageReady && webView != null) {
+            pushCheckinStateToWeb(false);
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        CheckinScheduler.armHeartbeat(this);
     }
 
     @Override
     protected void onDestroy() {
         Diag.add("main", "onDestroy");
+        if (isFinishing()) {
+            CheckinNotify.closed(this);
+        }
+        if (activeInstance != null && activeInstance.get() == this) {
+            activeInstance = null;
+        }
+        handler.removeCallbacksAndMessages(null);
+        destroySilentWeb();
         if (webView != null) {
             webView.destroy();
             webView = null;

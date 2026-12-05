@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<title>绘课表</title>
+<meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1216" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<!--__HEAD_LINKS__-->
+<style>
+/*__INLINE_CSS__*/
+</style>
+</head>
+<body>
+
+<header id="appbar">
+  <div class="appbar-row">
+    <div class="appbar-main">
+      <div class="appbar-title" id="barTitleWrap"><span id="barTitle">本周课表</span><span class="caret" id="barCaret">▾</span></div>
+      <div class="appbar-sub" id="barSub"></div>
+    </div>
+    <div class="appbar-actions">
+      <button class="appbar-btn hidden" id="btnThisWeek">本周</button>
+      <button class="appbar-btn hidden" id="btnImportTop" style="color:var(--accent);border-color:var(--accent)">导入/刷新</button>
+      <button class="appbar-btn hidden" id="btnCheckinLog">运行日志</button>
+      <button class="appbar-btn" id="btnNewTask">新建</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="view" id="view-week">
+    <div id="weekStage"><div id="weekTrack"></div></div>
+  </section>
+
+  <section class="view" id="view-today">
+    <div class="wrap" id="todayBody"></div>
+  </section>
+
+  <section class="view" id="view-agenda">
+    <div class="wrap" id="agendaBody"></div>
+  </section>
+
+  <section class="view" id="view-checkin">
+    <div class="wrap" id="checkinBody"></div>
+  </section>
+
+  <section class="view" id="view-settings">
+    <div class="wrap" id="settingsBody"></div>
+  </section>
+</main>
+
+<nav id="tabbar">
+  <button data-tab="week" class="active">
+    <svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9.5h18M8 3v3M16 3v3"/></svg>
+    <span>课表</span>
+  </button>
+  <button data-tab="today">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
+    <span>今天</span>
+  </button>
+  <button data-tab="agenda">
+    <svg viewBox="0 0 24 24"><path d="M7 3.5v3M17 3.5v3"/><rect x="3.5" y="6" width="17" height="14.5" rx="3"/><path d="M3.5 11h17M8.5 15h3"/></svg>
+    <span>日程</span>
+  </button>
+  <button data-tab="checkin">
+    <svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.6-3 8.4-7 9.5-4-1.1-7-4.9-7-9.5V6l7-3z"/><path d="M9 12.2l2.1 2.1 4-4.2"/></svg>
+    <span>平安打卡</span>
+  </button>
+  <button data-tab="settings">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v2M12 18.5v2M4.9 7.5l1.7 1M17.4 15.5l1.7 1M4.9 16.5l1.7-1M17.4 8.5l1.7-1"/></svg>
+    <span>设置</span>
+  </button>
+</nav>
+
+<div id="tsBackdrop" class="hidden"></div>
+<div id="taskSheet" class="task-sheet">
+  <div class="ts-grip" id="tsGrip"></div>
+  <div class="ts-head"><b id="tsTitle">我的任务</b><button class="appbar-btn" id="tsClose" style="height:32px;font-size:12px">关闭</button></div>
+  <div class="ts-body" id="tsBody"></div>
+</div>
+
+<div id="backdrop"></div>
+<div id="sheet" role="dialog"><div class="grip"></div><div id="sheetBody"></div></div>
+<div id="ckErrMask" class="ck-modal-mask">
+  <div id="ckErrModal" class="ck-modal" role="alertdialog" aria-modal="true"></div>
+</div>
+<div id="toast"></div>
+
+<script>
+/*__INLINE_JS__*/
+</script>
+</body>
+</html>
+

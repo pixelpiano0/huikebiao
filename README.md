@@ -18,15 +18,25 @@
 - **日程**：一次性或每周重复
 - **桌面小组件**（2×3）：整周课表缩略图，今天高亮，每天零点自动重绘
 
+## v1.1.0 新功能
+
+![v1.1 新功能](docs/v1.1-features.png)
+
+- **平安打卡与统一登录**：底栏新增「平安打卡」，与门户课表共用学校统一身份认证（登录一次两边通用，`refresh_token` 自动续期）；每晚 21:00–22:30 四班次自动打卡、基于本人登记宿舍两级随机现算坐标，22:35 复核结果，异常状态居中弹窗展示错误代号与提示
+- **静默同步与调课对比**：门户登录未过期时后台无感刷新课表，自动列出新增、调课、停课变动并保留自建任务
+- **课前本地提醒**：支持提前 10 / 15 / 20 / 30 分钟用系统精准闹钟推送教室与节次提醒，零常驻耗电
+- **完成打勾与日历导出**：自建任务与日程支持按单次日期打勾完成，带时间日程可同步混排至周课表，支持导出 `.ics` 日历文件与同步门户作息
+- **小组件与界面修复**：桌面小组件补齐多系统全尺寸自由拉伸与双字居中排版（大尺寸自动显示教室），修复应用底部抽屉投影造成的底栏渐变黑边
+
 ## 目录
 
 ```
-app/                 Android 工程（无 Gradle，使用仓库根目录的 build.sh 打包）
-  src/               Java 源码（MainActivity / PortalActivity / TodayWidget / Diag）
+app/                 Android 工程（无 Gradle，使用根目录的 build.ps1 / build.sh 打包）
+  src/               Java 源码（课表主程序与 checkin/ 平安打卡模块）
   res/               布局、图标、小组件配置
-  assets/index.html  内置的网页版界面（构建前会从 web/ 同步）
-web/                 网页版（可独立用浏览器打开）
-build.sh             aapt2 + javac + d8 + apksigner 的打包脚本
+web/                 网页版（web/src/ 为模块化源码，构建时自动合并生成 index.html）
+scripts/             前端模块化合并脚本
+build.ps1 / build.sh Windows 与 Linux 打包签名脚本
 docs/                截图
 ```
 
@@ -35,7 +45,8 @@ docs/                截图
 需要 JDK 17 与 Android SDK build-tools 34（`aapt2`、`d8`、`apksigner`）、platform `android-34/android.jar`。
 
 ```bash
-./build.sh 0.9.47 61     # 版本名 版本号，产物在 out/
+./build.sh 1.1.0 76                      # Linux / macOS
+.\build.ps1 -VersionName 1.1.0 -VersionCode 76   # Windows PowerShell
 ```
 
 > 原作者的构建环境是 Android 手机上的 Ubuntu(proot)，`aapt2` 是 x86_64 二进制，通过 `qemu-x86_64-static` 运行；在普通 x86_64 电脑上直接去掉脚本里的 `$QEMU` 即可。
@@ -48,13 +59,17 @@ docs/                截图
 
 ![桌面小组件](docs/widget.jpg)
 
-> 桌面小组件为 2×3 尺寸，显示整周课表与今天的高亮。
+> 桌面小组件默认为 2×3 尺寸，支持自由缩放，显示整周课表与今天的高亮。
 
 ## 说明
 
 - 课表数据来自学校门户的 `v1/calendar/share/schedule/*` 接口，需要登录态；App 不保存账号密码，登录在系统 WebView 内完成
-- 小组件数据通过 `SharedPreferences` 从 App 同步，打开 App 时刷新
+- 小组件数据通过 `SharedPreferences` 从 App 同步，修改或打开 App 时即时刷新
 - 仅用于个人学习与方便查看课表，请勿用于任何商业用途
+
+## 致谢
+
+- 「平安打卡」模块的 CAS 免密防抖换票、网关签名协议与多班次闹钟唤醒方案参考并改编自 [@User168794/csuft-checkin](https://github.com/User168794/csuft-checkin)，特此致谢（如原作者对引用方式有任何调整意见欢迎 Issue 联系）。
 
 ## 许可
 
