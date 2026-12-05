@@ -346,13 +346,13 @@ public class TodayWidget extends AppWidgetProvider {
         Date mon = mondayOf(now);
         String monStr = ymd(mon), sunStr = ymd(addDays(mon, 6));
 
-        float padL = 4.0f * dp;
-        float padR = 4.0f * dp;
+        float padL = 3.6f * dp;
+        float padR = 3.6f * dp;
         float padT = (isCompactH ? 4.5f : 6.5f) * dp;
         float padB = (isCompactH ? 4.5f : 6.5f) * dp;
 
         // 精简左侧时间列宽度，确保 2×3 模式下每一列都能舒适容纳每行 2 个汉字
-        float timeW = 18.5f * u;
+        float timeW = 17.8f * u;
         float gridL = padL + timeW;
         float gridR = W - padR;
         float colW = (gridR - gridL) / 7f;
@@ -545,9 +545,9 @@ public class TodayWidget extends AppWidgetProvider {
         });
 
         float colWdp = colW / dp;
-        boolean showRoomOnWide = colWdp >= 32f && !isCompactH;
-        // 标准 2×3 及以上列宽（>=17.5dp）启用双字对齐模式；极端窄列启用单字居中竖排模式（禁止"学2"突兀横排）
-        boolean singleColVertical = colWdp < 17.5f;
+        boolean showRoomOnWide = colWdp >= 30f && !isCompactH;
+        // 2×3（含 MIUI 标称 140dp 网格，colWdp≈16dp）及所有常规双列宽度统一启用每行 2 字横向排版；仅极端 1 列宽 (<10dp) 才退回单字竖排
+        boolean singleColVertical = colWdp < 10.0f;
 
         for (BlockItem bi : items) {
             float[] r0 = pos.get(bi.start);
@@ -556,8 +556,8 @@ public class TodayWidget extends AppWidgetProvider {
             float[] rEnd = pos.get(endN);
             float top = r0[0];
             float bottom = (rEnd != null) ? (rEnd[0] + rEnd[1]) : (top + r0[1] * bi.span);
-            float hGap = Math.max(1f, 0.65f * dp);
-            float vGap = Math.max(1f, 0.65f * dp);
+            float hGap = Math.max(1f, 0.58f * dp);
+            float vGap = Math.max(1f, 0.62f * dp);
             float left = gridL + colW * (bi.day - 1) + hGap;
             float right = gridL + colW * bi.day - hGap;
 
@@ -572,24 +572,24 @@ public class TodayWidget extends AppWidgetProvider {
             float br = Math.min(3.4f * u, (right - left) * 0.22f);
             cv.drawRoundRect(rect, br, br, pf);
             pf.setColor(line);
-            float barW = Math.max(1.5f, 1.25f * u);
+            float barW = Math.max(1.5f, 1.2f * u);
             cv.drawRoundRect(new RectF(left, top + vGap, left + barW, bottom - vGap), barW / 2f, barW / 2f, pf);
 
             if (bi.mergedCount > 1 && !bi.isTop) continue;
 
             p.setColor(bi.done ? colMuted : colText);
-            float titleSize = clamp(7.0f * u, 4.8f * dp, 11.5f * dp);
-            float innerPadL = barW + 1.2f * dp;
-            float innerPadR = 1.0f * dp;
-            float innerPadT = 2.2f * dp;
-            float maxW = Math.max(titleSize, right - left - innerPadL - innerPadR);
+            float titleSize = clamp(6.9f * u, 3.6f * dp, 11.5f * dp);
+            float innerPadL = barW + 1.0f * dp;
+            float innerPadR = 0.85f * dp;
+            float innerPadT = 2.0f * dp;
+            float maxW = Math.max(8f, right - left - innerPadL - innerPadR);
 
             p.setTextSize(titleSize);
             if (!singleColVertical) {
-                // 动态微调字号，确保在任何系统字体（MiSans/HarmonyOS Sans/Noto）下每行稳稳放下至少 2 个汉字
+                // 动态实测系统字体宽度，严格保证 2×3 模式下每行稳稳容纳 2 个完整汉字（如 大学/英语/精读/Ⅰ、高等/数学/2）
                 float twoCjkW = p.measureText("国国");
                 if (twoCjkW > maxW - 0.5f && twoCjkW > 0f) {
-                    titleSize = Math.max(4.6f * dp, titleSize * ((maxW - 0.6f) / twoCjkW));
+                    titleSize = Math.max(3.4f * dp, titleSize * ((maxW - 0.6f) / twoCjkW));
                     p.setTextSize(titleSize);
                 }
             }
@@ -647,12 +647,12 @@ public class TodayWidget extends AppWidgetProvider {
                 }
             }
 
-            if (!isCompactH && bi.mergedCount <= 1 && bottom - lastTextBottom > 7.5f * u) {
+            if (!isCompactH && bi.mergedCount <= 1 && bottom - lastTextBottom > 5.4f * u) {
                 p.setColor(colSub);
-                p.setTextSize(clamp(4.9f * u, 4.3f * dp, 8.4f * dp));
+                p.setTextSize(clamp(4.7f * u, 3.8f * dp, 8.2f * dp));
                 String et = endTime(periods, bi.start + bi.span - 1);
                 if (!et.isEmpty() && p.measureText(et) <= maxW + innerPadL) {
-                    cv.drawText(et, right - p.measureText(et) - 1.4f * dp, bottom - 2.2f * dp, p);
+                    cv.drawText(et, right - p.measureText(et) - 1.3f * dp, bottom - 2.0f * dp, p);
                 }
             }
         }
