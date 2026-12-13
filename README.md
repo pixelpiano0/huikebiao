@@ -32,6 +32,12 @@
 |---|---|---|
 | ![默认 2×3](docs/widget-2x3.jpg) | ![横向 4×3](docs/widget-4x3.jpg) | ![纵向 2×4](docs/widget-2x4.jpg) |
 
+## v1.1.1 更新
+
+- **跨 7 天自动换票续签**：针对学工平台 `refresh_token` 7 天固定有效期（刷新不延寿），新增统一认证根会话（`CAS TGC`）持久化与低功耗休眠合并保活，在令牌到期前或遇 `401` 时自动静默换发全新 7 天令牌
+- **401 精准识别与报错脱敏**：修复 `OAuth HTTP 401` 被误报为 `NET_ERR` 及触发无效重试的问题，自动脱敏隐藏长串原始 JWT，弹窗直接提供「重新认证」一键入口；业务请求中途遇 `401` 自动强刷令牌并无缝重发
+- **打卡全链路容错加固**：修复距离/坐标浮点数 `.0` 尾零序列化差异引发的随机 `stuTaskId` 签名校验失败；夜间升级为 `21:05–22:25` 五班次错峰唤醒并持有界 `WakeLock` 防息屏断网；新增服务端时钟偏差校准，严格区分晚高峰 `502/504` 网关错误页与登录过期
+
 ## 目录
 
 ```
@@ -49,8 +55,8 @@ docs/                截图
 需要 JDK 17 与 Android SDK build-tools 34（`aapt2`、`d8`、`apksigner`）、platform `android-34/android.jar`。
 
 ```bash
-./build.sh 1.1.0 76                      # Linux / macOS
-.\build.ps1 -VersionName 1.1.0 -VersionCode 76   # Windows PowerShell
+./build.sh 1.1.1 78                      # Linux / macOS
+.\build.ps1 -VersionName 1.1.1 -VersionCode 78   # Windows PowerShell
 ```
 
 > 原作者的构建环境是 Android 手机上的 Ubuntu(proot)，`aapt2` 是 x86_64 二进制，通过 `qemu-x86_64-static` 运行；在普通 x86_64 电脑上直接去掉脚本里的 `$QEMU` 即可。

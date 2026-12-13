@@ -1,5 +1,5 @@
 param(
-  [string]$VersionName = "1.1.0"
+  [string]$VersionName = "1.1.1"
 )
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot

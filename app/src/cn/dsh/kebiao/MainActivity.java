@@ -165,14 +165,18 @@ public class MainActivity extends Activity {
             public void run() {
                 JSONObject out = new JSONObject();
                 try {
-                    String token = CheckinAuth.getValidToken(MainActivity.this);
-                    CheckinCore.Res r = CheckinCore.queryStatus(token);
-                    out.put("ok", true);
-                    out.put("signed", r.ok);
-                    out.put("msg", r.msg);
-                    out.put("signTime", r.signTime);
-                    if (r.ok) {
-                        CheckinStore.setLast(MainActivity.this, true, r.msg, null, -1);
+                    CheckinCore.Res r = CheckinCore.queryStatusWithAutoRefresh(MainActivity.this, false);
+                    if ("NET_ERR".equals(r.errCode)) {
+                        out.put("ok", false);
+                        out.put("msg", r.msg);
+                    } else {
+                        out.put("ok", true);
+                        out.put("signed", r.ok);
+                        out.put("msg", r.msg);
+                        out.put("signTime", r.signTime);
+                        if (r.ok) {
+                            CheckinStore.setLast(MainActivity.this, true, r.msg, null, -1);
+                        }
                     }
                 } catch (CheckinAuth.NeedLogin nl) {
                     try {
@@ -183,7 +187,7 @@ public class MainActivity extends Activity {
                 } catch (Exception e) {
                     try {
                         out.put("ok", false);
-                        out.put("msg", e.getMessage());
+                        out.put("msg", CheckinAuth.scrubJwt(e.getMessage()));
                     } catch (Exception ignored) {}
                 }
                 try {
@@ -343,8 +347,8 @@ public class MainActivity extends Activity {
                 public void run() {
                     JSONObject out = new JSONObject();
                     try {
-                        String token = CheckinAuth.getValidToken(MainActivity.this);
-                        CheckinCore.Res r = CheckinCore.runOnce(token, true, new CheckinCore.StepListener() {
+                        CheckinCore.Res r = CheckinCore.runWithAutoRefresh(MainActivity.this, true, false,
+                                new CheckinCore.StepListener() {
                             @Override
                             public void onStep(String action, String detail) {
                                 try {
@@ -367,7 +371,7 @@ public class MainActivity extends Activity {
                         String m = nl.getMessage();
                         CheckinStore.setLast(MainActivity.this, false, m, null, -1, "401", m);
                         CheckinStore.addRecord(MainActivity.this, false, m, "401", m);
-                        CheckinStore.addLog(MainActivity.this, "手动打卡：登录已失效");
+                        CheckinStore.addLog(MainActivity.this, "手动打卡：登录凭证已到期（401）");
                         try {
                             out.put("ok", false);
                             out.put("needLogin", true);
@@ -376,9 +380,10 @@ public class MainActivity extends Activity {
                             out.put("msg", m);
                         } catch (Exception ignored) {}
                     } catch (Exception e) {
-                        String em = e.getMessage() != null ? e.getMessage() : e.toString();
+                        String em = CheckinAuth.scrubJwt(e.getMessage() != null ? e.getMessage() : e.toString());
                         String m = "执行异常：" + em;
                         CheckinStore.setLast(MainActivity.this, false, m, null, -1, "NET_ERR", em);
+                        CheckinStore.addRecord(MainActivity.this, false, m, "NET_ERR", em);
                         CheckinStore.addLog(MainActivity.this, "手动打卡：" + m);
                         try {
                             out.put("ok", false);
@@ -838,6 +843,7 @@ public class MainActivity extends Activity {
         super.onResume();
         applyInsetsFromWindow(0);
         CheckinScheduler.scheduleAll(this);
+        CheckinAuth.touchAndProactiveRenewAsync(this);
         TodayWidget.refreshAll(this);
         if (pageReady && webView != null) {
             pushCheckinStateToWeb(false);

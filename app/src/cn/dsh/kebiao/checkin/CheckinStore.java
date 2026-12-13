@@ -12,6 +12,7 @@ import org.json.JSONObject;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.TimeZone;
 
 import cn.dsh.kebiao.Diag;
 
@@ -21,6 +22,7 @@ public final class CheckinStore {
     private static final String PREF = "kebiao_checkin";
     private static final int MAX_RECORDS = 30;
     private static final int MAX_LOGS = 150;
+    private static final TimeZone TZ_CN = TimeZone.getTimeZone("Asia/Shanghai");
 
     private CheckinStore() {}
 
@@ -28,7 +30,7 @@ public final class CheckinStore {
         return c.getSharedPreferences(PREF, Context.MODE_PRIVATE);
     }
 
-    // ---------- 认证与令牌 ----------
+    // ---------- 认证、双令牌与 CAS TGC 根会话 ----------
     public static String accessToken(Context c) {
         return sp(c).getString("access_token", "");
     }
@@ -41,13 +43,61 @@ public final class CheckinStore {
         return sp(c).getLong("access_exp", 0L);
     }
 
-    public static void saveTokens(Context c, String access, String refresh, long expiresInSec) {
-        long exp = System.currentTimeMillis() / 1000L + Math.max(expiresInSec, 60L);
+    public static long refreshExp(Context c) {
+        long v = sp(c).getLong("refresh_exp", 0L);
+        if (v == 0L) {
+            String rt = refreshToken(c);
+            if (!rt.isEmpty()) {
+                v = CheckinAuth.jwtExp(rt);
+                if (v > 0L) sp(c).edit().putLong("refresh_exp", v).apply();
+            }
+        }
+        return v;
+    }
+
+    public static String casTgc(Context c) {
+        return sp(c).getString("cas_tgc", "");
+    }
+
+    public static void saveCasTgc(Context c, String tgc) {
+        if (tgc == null || tgc.isEmpty()) return;
         sp(c).edit()
+                .putString("cas_tgc", tgc)
+                .putLong("tgc_saved_ts", System.currentTimeMillis())
+                .apply();
+    }
+
+    public static void clearCasTgc(Context c) {
+        sp(c).edit().remove("cas_tgc").remove("tgc_saved_ts").apply();
+    }
+
+    public static long lastTouch(Context c) {
+        return sp(c).getLong("last_touch_ts", 0L);
+    }
+
+    public static void setLastTouch(Context c, long ts) {
+        sp(c).edit().putLong("last_touch_ts", ts).apply();
+    }
+
+    public static void invalidateAccessToken(Context c) {
+        sp(c).edit().remove("access_token").putLong("access_exp", 0L).apply();
+    }
+
+    public static void saveTokens(Context c, String access, String refresh, long expiresInSec,
+                                  long actualAccessJwtExp, long actualRefreshJwtExp) {
+        long nowSec = System.currentTimeMillis() / 1000L;
+        long calcAccessExp = nowSec + Math.max(expiresInSec, 60L);
+        if (actualAccessJwtExp > nowSec + 30L) {
+            calcAccessExp = Math.min(calcAccessExp, actualAccessJwtExp);
+        }
+        SharedPreferences.Editor ed = sp(c).edit()
                 .putString("access_token", access == null ? "" : access)
                 .putString("refresh_token", refresh == null ? "" : refresh)
-                .putLong("access_exp", exp)
-                .apply();
+                .putLong("access_exp", calcAccessExp);
+        if (actualRefreshJwtExp > 0L) {
+            ed.putLong("refresh_exp", actualRefreshJwtExp);
+        }
+        ed.apply();
     }
 
     public static void clearTokens(Context c) {
@@ -55,13 +105,17 @@ public final class CheckinStore {
                 .remove("access_token")
                 .remove("refresh_token")
                 .remove("access_exp")
+                .remove("refresh_exp")
+                .remove("cas_tgc")
+                .remove("tgc_saved_ts")
+                .remove("last_touch_ts")
                 .remove("account_label")
                 .remove("auth_source")
                 .apply();
     }
 
     public static boolean isLoggedIn(Context c) {
-        return !refreshToken(c).isEmpty();
+        return !refreshToken(c).isEmpty() || !casTgc(c).isEmpty();
     }
 
     public static String accountLabel(Context c) {
@@ -88,7 +142,6 @@ public final class CheckinStore {
     }
 
     // ---------- 开关策略 ----------
-    /** 每日自动打卡（默认开启） */
     public static boolean auto(Context c) {
         return sp(c).getBoolean("auto", true);
     }
@@ -97,7 +150,6 @@ public final class CheckinStore {
         sp(c).edit().putBoolean("auto", on).apply();
     }
 
-    /** 22:35 窗口后终局复核通知（默认开启） */
     public static boolean recheck(Context c) {
         return sp(c).getBoolean("recheck", true);
     }
@@ -106,7 +158,6 @@ public final class CheckinStore {
         sp(c).edit().putBoolean("recheck", on).apply();
     }
 
-    /** 后台 15 分钟存活诊断心跳兼窗口内顺带补卡（在课表合一版中默认关闭，按需开启以节省日常电量） */
     public static boolean heartbeat(Context c) {
         return sp(c).getBoolean("heartbeat_enabled", false);
     }
@@ -115,7 +166,6 @@ public final class CheckinStore {
         sp(c).edit().putBoolean("heartbeat_enabled", on).apply();
     }
 
-    /** 退出界面/划卡销毁时弹出状态栏存活提醒（在课表合一版中默认关闭，避免日常看课表退出时频繁弹窗） */
     public static boolean exitWarn(Context c) {
         return sp(c).getBoolean("exit_warn_enabled", false);
     }
@@ -144,6 +194,14 @@ public final class CheckinStore {
             ed.putFloat("last_dist", (float) dist);
         }
         ed.apply();
+    }
+
+    public static boolean isLastOkToday(Context c) {
+        SharedPreferences p = sp(c);
+        if (!p.getBoolean("last_ok", false)) return false;
+        long ts = p.getLong("last_ts", 0L);
+        if (ts <= 0L) return false;
+        return fmt(ts, "yyyy-MM-dd").equals(fmt(System.currentTimeMillis(), "yyyy-MM-dd"));
     }
 
     public static long lastAttempt(Context c) {
@@ -233,7 +291,9 @@ public final class CheckinStore {
 
     public static String fmt(long ts, String pat) {
         if (ts <= 0) return "";
-        return new SimpleDateFormat(pat, Locale.US).format(new Date(ts));
+        SimpleDateFormat sdf = new SimpleDateFormat(pat, Locale.US);
+        sdf.setTimeZone(TZ_CN);
+        return sdf.format(new Date(ts));
     }
 
     public static boolean isBatteryWhitelisted(Context c) {
@@ -256,17 +316,24 @@ public final class CheckinStore {
         return true;
     }
 
-    /** 汇总给前端渲染的完整 JSON 快照 */
     public static String toStateJson(Context c) {
         try {
             SharedPreferences p = sp(c);
             JSONObject o = new JSONObject();
             boolean logged = isLoggedIn(c);
+            long nowSec = System.currentTimeMillis() / 1000L;
+            long rExp = refreshExp(c);
+            boolean hasTgc = !casTgc(c).isEmpty() || !CheckinAuth.extractWebViewCasTgc().isEmpty();
+            boolean authExpired = logged && rExp > 0L && rExp <= nowSec && !hasTgc;
             o.put("loggedIn", logged);
             o.put("accountLabel", accountLabel(c));
             o.put("authSource", authSource(c));
             o.put("phone", phone(c));
             o.put("accessExp", accessExp(c));
+            o.put("refreshExp", rExp);
+            o.put("refreshExpStr", rExp > 0 ? fmt(rExp * 1000L, "MM-dd HH:mm") : "");
+            o.put("tgcReady", hasTgc);
+            o.put("authExpired", authExpired);
             o.put("auto", auto(c));
             o.put("recheck", recheck(c));
             o.put("heartbeat", heartbeat(c));
@@ -294,4 +361,3 @@ public final class CheckinStore {
         }
     }
 }
-

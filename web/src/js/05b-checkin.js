@@ -9,6 +9,10 @@ const checkinUi = {
     accountLabel: '',
     authSource: '',
     phone: '',
+    refreshExp: 0,
+    refreshExpStr: '',
+    tgcReady: false,
+    authExpired: false,
     auto: true,
     recheck: true,
     heartbeat: false,
@@ -29,10 +33,29 @@ const checkinUi = {
   }
 };
 
+function scrubCheckinText(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g, '[令牌已省略]')
+    .trim();
+}
+
 function parseCheckinError(rawMsg, errCode, errMsg) {
   let code = (errCode || '').trim();
-  let detail = (errMsg || '').trim();
-  const s = (rawMsg || '').trim();
+  let detail = scrubCheckinText(errMsg || '');
+  const s = scrubCheckinText(rawMsg || '');
+  const combined = (detail + ' ' + s).toLowerCase();
+
+  // 自动修正旧版曾误标为 NET_ERR 的 OAuth 401 invalid_token 过期记录，并替换为清晰中文提示
+  if (combined.indexOf('invalid_token') >= 0
+      || combined.indexOf('invalid refresh token') >= 0
+      || combined.indexOf('http 401') >= 0) {
+    code = '401';
+    if (detail.indexOf('{"error"') >= 0 || detail.indexOf('OAuth 接口 HTTP 401') >= 0 || !detail) {
+      detail = '7天登录刷新令牌已到期（HTTP 401），请点击下方「重新认证」登录一次即可恢复跨周自动续签';
+    }
+  }
+
   if (!code || !detail) {
     // 兼容解析旧格式：打卡未确认成功（code=400 未到签到时间！）或 打卡未成功（code=400 ...）
     const m = s.match(/code=([^\s）)]+)\s*([^）)]*)/i);
@@ -41,10 +64,10 @@ function parseCheckinError(rawMsg, errCode, errMsg) {
       if (!detail) detail = (m[2] || '').trim();
     } else if (s.indexOf('HTTP ') >= 0) {
       const mh = s.match(/HTTP\s+(\d+)/i);
-      if (mh && !code) code = 'HTTP ' + mh[1];
+      if (mh && !code) code = mh[1] === '401' ? '401' : ('HTTP ' + mh[1]);
       if (!detail) detail = s;
     } else {
-      if (!code) code = s.indexOf('失效') >= 0 || s.indexOf('登录') >= 0 ? '401' : 'ERR';
+      if (!code) code = (s.indexOf('失效') >= 0 || s.indexOf('到期') >= 0 || s.indexOf('登录') >= 0) ? '401' : 'ERR';
       if (!detail) detail = s || '未知错误';
     }
   }
@@ -57,12 +80,15 @@ function openCheckinErrorModal(opts) {
   if (!mask || !box) return;
   const parsed = parseCheckinError(opts.rawMsg, opts.errCode, opts.errMsg);
   const s = checkinUi.state;
+  const isAuthErr = !!(opts.needLogin
+    || parsed.code === '401'
+    || /失效|到期|重新认证|重新登录|invalid_token/i.test(parsed.detail));
   let note = '';
-  if (parsed.detail.indexOf('未到') >= 0 || parsed.detail.indexOf('时间') >= 0) {
+  if (parsed.detail.indexOf('未到') >= 0 || parsed.detail.indexOf('签到时间') >= 0) {
     note = '说明：学校平安打卡仅在每晚 21:00–22:30 开放提交。'
       + (s.auto ? '您已开启每日自动打卡，届时系统将自动为您完成打卡。' : '建议开启下方「每日定时自动打卡」，届时自动完成。');
-  } else if (opts.needLogin || parsed.code === '401' || parsed.detail.indexOf('失效') >= 0) {
-    note = '说明：当前登录令牌已过期，请重新完成一次统一身份认证即可恢复自动续期。';
+  } else if (isAuthErr) {
+    note = '说明：学工平台单张刷新令牌硬有效期为 7 天。点击「重新认证」登录一次后，新版会自动保存并保活统一认证根会话（CAS TGC），在到期前自动免密换发新 7 天令牌。';
   }
 
   box.innerHTML = `
@@ -83,8 +109,9 @@ function openCheckinErrorModal(opts) {
     </div>
     ${note ? `<div class="ck-m-note">${esc(note)}</div>` : ''}
     <div class="sheet-actions" style="margin-top:10px">
-      ${opts.needLogin ? `<button class="btn" id="ckm-reauth">重新认证</button>` : ''}
-      <button class="btn primary" id="ckm-close">知道了</button>
+      ${isAuthErr
+        ? `<button class="btn" id="ckm-close">稍后</button><button class="btn primary" id="ckm-reauth">重新认证</button>`
+        : `<button class="btn primary" id="ckm-close">知道了</button>`}
     </div>`;
 
   mask.classList.add('show');
@@ -145,6 +172,11 @@ function renderCheckin() {
     badgeTxt = '待绑定账号';
     mainTitle = '尚未绑定统一身份认证';
     subTitle = '登录一次即可同时打通「课表导入」与「平安打卡永久自动续期」';
+  } else if (s.authExpired) {
+    heroCls = 'hero-warn';
+    badgeTxt = '凭证已到期';
+    mainTitle = '登录刷新凭证已满 7 天到期';
+    subTitle = '请点击下方「重新认证 / 切换学工账号」登录一次，即可激活新版跨周自动换票续签';
   } else if (checkinUi.busy) {
     heroCls = '';
     mainTitle = '正在执行打卡…';
@@ -159,7 +191,7 @@ function renderCheckin() {
     heroCls = '';
     mainTitle = checkinUi.querying ? '正在查询今日打卡状态…' : (hasTodayFail ? '上次打卡未成功' : '今日待打卡');
     subTitle = s.auto
-      ? ('下次自动唤醒：' + (s.nextSlotStr || '今晚 21:05') + '（窗口 21:00–22:30 四班次兜底）')
+      ? ('下次自动唤醒：' + (s.nextSlotStr || '今晚 21:05') + '（窗口 21:00–22:30 五班次兜底）')
       : '自动打卡开关已关闭，可点击下方按钮手动打卡';
   }
 
@@ -172,9 +204,11 @@ function renderCheckin() {
     <div class="h-sub">${esc(subTitle)}</div>
     ${hasTodayFail ? `<div><button class="ck-err-link" id="ck-hero-err">查看错误原因（代号 ${esc(parseCheckinError(s.lastMsg, s.lastErrCode, s.lastErrMsg).code)}）›</button></div>` : ''}
     <div class="hero-acts">
-      <button class="hero-btn" id="ck-run-now" ${checkinUi.busy ? 'disabled' : ''}>
-        ${checkinUi.busy ? '执行中…' : (signedToday ? '重新核验打卡' : '立即打卡')}
-      </button>
+      ${(isApp && (!s.loggedIn || s.authExpired))
+        ? `<button class="hero-btn" id="ck-auth-unified">${!s.loggedIn ? '统一身份认证登录' : '立即重新认证'}</button>`
+        : `<button class="hero-btn" id="ck-run-now" ${checkinUi.busy ? 'disabled' : ''}>
+            ${checkinUi.busy ? '执行中…' : (signedToday ? '重新核验打卡' : '立即打卡')}
+          </button>`}
       <button class="hero-btn ghost" id="ck-query-now" ${(checkinUi.busy || checkinUi.querying) ? 'disabled' : ''}>
         ${checkinUi.querying ? '刷新中…' : '刷新状态'}
       </button>
@@ -208,14 +242,21 @@ function renderCheckin() {
       <span class="li-arrow">›</span>
     </button>`;
   } else {
+    const authTagCls = s.authExpired ? 'warn' : 'ok';
+    const authTagTxt = s.authExpired ? '凭证已到期 · 需重新认证' : (s.tgcReady ? '跨周自动续签生效中' : '令牌有效期内');
+    const expHint = s.authExpired
+      ? '旧版 7 天令牌已到期，请点击下方「重新认证」激活 CAS 跨周免密自动换票'
+      : ((s.refreshExpStr ? ('当前令牌有效至 ' + esc(s.refreshExpStr)) : '每次打卡前自动校验刷新令牌')
+        + (s.tgcReady ? ' · 到期前自动用统一认证会话换新 7 天票' : ' · 建议点下方重新认证一次以启用跨周自动换票')
+        + (s.roomName ? (' · 宿舍：' + esc(s.roomName)) : ''));
     html += `
     <div class="list-item">
       <div class="li-main">
         <div class="li-title" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
           <span>${esc(s.accountLabel || '统一身份认证已绑定')}</span>
-          <span class="status-tag ok">自动续期生效中</span>
+          <span class="status-tag ${authTagCls}">${authTagTxt}</span>
         </div>
-        <div class="li-sub">每次打卡前自动滑动刷新 OAuth2 令牌${s.roomName ? (' · 已识别宿舍：' + esc(s.roomName)) : ''}</div>
+        <div class="li-sub">${expHint}</div>
       </div>
     </div>
     <button class="list-item" id="ck-auth-unified">
@@ -247,7 +288,7 @@ function renderCheckin() {
     <button class="list-item" data-ck-toggle="auto">
       <div class="li-main">
         <div class="li-title">每日定时自动打卡</div>
-        <div class="li-sub">21:05 / 21:35 / 22:05 / 22:25 四班次精准唤醒；基于本人登记宿舍两级随机现算坐标，已打卡静默跳过</div>
+        <div class="li-sub">21:05 / 21:25 / 21:45 / 22:05 / 22:25 五班次错峰唤醒（持唤醒锁防断网）；基于登记宿舍两级随机现算坐标，已打卡静默跳过</div>
       </div>
       <span class="switch ${s.auto ? 'on' : ''}"></span>
     </button>

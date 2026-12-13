@@ -2,7 +2,7 @@
 # 将 web/src/ 模块化源码合并为 web/index.html 与 app/assets/index.html
 set -e
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-VERSION_NAME="${1:-1.1.0}"
+VERSION_NAME="${1:-1.1.1}"
 
 python3 - "$REPO_ROOT" "$VERSION_NAME" <<'PY'
 import sys, os, glob
