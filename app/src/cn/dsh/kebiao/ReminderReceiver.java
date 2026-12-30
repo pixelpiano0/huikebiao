@@ -173,8 +173,10 @@ public class ReminderReceiver extends BroadcastReceiver {
 
                     int startP = Math.max(1, o.optInt("start", 1));
                     int span = Math.max(1, o.optInt("span", 1));
-                    String startHm = periodTime(periods, startP, true);
-                    String endHm = periodTime(periods, startP + span - 1, false);
+                    String exactStart = o.optString("exactStart", "");
+                    String exactEnd = o.optString("exactEnd", "");
+                    String startHm = exactStart.length() >= 4 ? exactStart : periodTime(periods, startP, true);
+                    String endHm = exactEnd.length() >= 4 ? exactEnd : periodTime(periods, startP + span - 1, false);
                     if (startHm.length() < 4) continue;
 
                     String[] spHm = startHm.split(":");
@@ -192,17 +194,35 @@ public class ReminderReceiver extends BroadcastReceiver {
                         bestTrigger = triggerMs;
                         String name = o.optString("name", "课程");
                         String room = o.optString("room", "");
-                        bestKey = o.optString("id", name) + "@" + ds + "@" + startP;
-                        bestTitle = (isCustom ? "任务提醒：" : "即将上课：") + name;
-                        bestBody = leadMins + " 分钟后开始 · " + startHm + (endHm.length() > 0 ? "–" + endHm : "")
-                                + (room.length() > 0 ? " · " + room : "")
+                        boolean isExamTask = o.optString("examTaskId", "").length() > 0;
+                        bestKey = o.optString("id", name) + "@" + ds + "@" + startHm;
+                        bestTitle = (isExamTask ? "即将考试：" : (isCustom ? "任务提醒：" : "即将上课：")) + name;
+                        String cleanRoom = room;
+                        if (isExamTask && cleanRoom.startsWith(startHm)) {
+                            int spIdx = cleanRoom.indexOf(' ');
+                            cleanRoom = spIdx > 0 ? cleanRoom.substring(spIdx + 1).trim() : "";
+                        }
+                        bestBody = leadMins + " 分钟后" + (isExamTask ? "开考 · " : "开始 · ")
+                                + startHm + (endHm.length() > 0 ? "–" + endHm : "")
+                                + (cleanRoom.length() > 0 ? " · " + cleanRoom : "")
                                 + "（第 " + startP + (span > 1 ? "–" + (startP + span - 1) : "") + " 节）";
+                    }
+                }
+
+                java.util.HashSet<String> remindedExamIds = new java.util.HashSet<String>();
+                if (courses != null) {
+                    for (int ci = 0; ci < courses.length(); ci++) {
+                        JSONObject co = courses.optJSONObject(ci);
+                        if (co != null && co.optString("examTaskId", "").length() > 0) {
+                            remindedExamIds.add(co.optString("examTaskId", ""));
+                        }
                     }
                 }
 
                 for (int j = 0; exams != null && j < exams.length(); j++) {
                     JSONObject ex = exams.optJSONObject(j);
                     if (ex == null || !ds.equals(ex.optString("date", ""))) continue;
+                    if (remindedExamIds.contains(ex.optString("id", ""))) continue;
                     String st = ex.optString("start", "");
                     if (st.length() < 4 || st.indexOf(':') <= 0) continue;
                     String[] spHm = st.split(":");

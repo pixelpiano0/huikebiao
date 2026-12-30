@@ -144,16 +144,19 @@ function renderToday() {
   } else {
     html += `<div class="card">` + list.map(c => {
       const r = periodRange(c.start, c.span);
+      const sTxt = c.exactStart || r.s;
+      const eTxt = c.exactEnd || r.e;
       const h = courseHue(c);
       const on = nx && nx.c.id === c.id;
       const done = c.custom && isCourseDoneOn(c, ds);
+      const badgeLabel = c.examTaskId ? (done ? '✓ 已考完' : '考试任务') : (done ? '✓ 已完成' : '自建任务');
       return `<div class="rowitem${done ? ' is-done' : ''}" data-tdetail="${c.id}" data-tdate="${ds}" style="cursor:pointer">
-        <div class="timebox"><b>${r.s}</b>${r.e}</div>
+        <div class="timebox"><b>${esc(sTxt)}</b>${esc(eTxt)}</div>
         <div class="barwrap" style="--h:${h}"></div>
         <div class="rowmain">
           <div class="rowtitle">${esc(c.name)}</div>
           <div class="rowmeta">第 ${c.start}–${c.start + c.span - 1} 节${c.room ? ' · ' + esc(c.room) : ''}${c.teacher ? ' · ' + esc(c.teacher) : ''}</div>
-          ${c.custom ? `<span class="badge" style="--h:${h}">${done ? '✓ 已完成' : '自建任务'}</span>` : ''}
+          ${c.custom ? `<span class="badge" style="--h:${h}">${badgeLabel}</span>` : ''}
           ${on ? `<span class="badge" style="--h:${h}">${nx.ongoing ? '进行中' : '即将开始'}</span>` : ''}
         </div>
         ${c.custom ? `<button class="checkbtn${done ? ' on' : ''}" data-course-toggle="${c.id}" data-tdate="${ds}" title="标记完成">✓</button>` : ''}
@@ -337,6 +340,7 @@ function applyImportedExams(rawText, options = {}) {
     data.examTerms = recentAcademicTerms(data.examTerm);
   }
   data.examUpdatedAt = `${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const syncRes = syncExamsToCourseTasks({ forceRestore: true });
   save();
   if (state.tab !== 'agenda') {
     switchTab('agenda');
@@ -348,9 +352,10 @@ function applyImportedExams(rawText, options = {}) {
     const sec = $('#my-exams-sec');
     if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, 50);
+  const taskNote = (syncRes.added + syncRes.updated) > 0 ? '，已作为自建任务写入主课表' : '';
   toast(list.length
-    ? `✓ 已更新 ${data.examTerm} 考试安排（共 ${list.length} 场）`
-    : `已查询 ${data.examTerm} 学期：教务暂无已发布考试安排`, 2600);
+    ? `✓ 已更新 ${data.examTerm} 考试（共 ${list.length} 场${taskNote}）`
+    : `已查询 ${data.examTerm} 学期：教务暂无已发布考试安排`, 2800);
 }
 
 function fallbackToInteractiveExam(reason, term) {
@@ -488,7 +493,7 @@ function renderAgenda() {
   html += renderMyExamsSection();
 
   html += `<div class="section-label">说明</div><div class="card muted" style="font-size:12px;line-height:1.65">
-    日程与教务考试信息均保存在本机离线可用。开启各自的「周表联动」后，带具体时间的日程与考试都会自动映射显示在对应周课表、桌面小组件及系统日历导出（.ics）中。</div>`;
+    日程与教务考试信息均保存在本机离线可用。开启「课表任务」后，每场考试会根据考试时间自动换算节次，以「自建任务」形式添加到主课表对应周次（支持标记完成、改色编辑、底部上滑任务面板查看及桌面小组件同步）。</div>`;
   $('#agendaBody').innerHTML = html;
 
   const sel = $('#exam-term-sel');
@@ -521,6 +526,8 @@ function renderSingleExamCard(ex, st) {
   if (ex.teacher) kvs.push(`<span class="exam-kv">教师 <b>${esc(ex.teacher)}</b></span>`);
   if (ex.ticketNo) kvs.push(`<span class="exam-kv">准考证 <b>${esc(ex.ticketNo)}</b></span>`);
   if (ex.kind === 'inclass' && ex.examType) kvs.push(`<span class="exam-kv">类型 <b>${esc(ex.examType)}</b></span>`);
+  const inTask = (data.courses || []).some(c => c.examTaskId === ex.id);
+  if (inTask) kvs.push(`<span class="exam-kv" style="color:var(--ok);background:rgba(22,163,74,.11)">✓ 已加入主课表任务</span>`);
 
   return `<div class="exam-card ${st.cls}" data-exam-detail="${esc(ex.id)}">
     <div class="exam-head">
@@ -548,14 +555,15 @@ function renderMyExamsSection() {
   const upcoming = enriched.filter(x => !x.st.finished);
   const finished = enriched.filter(x => x.st.finished);
 
+  const taskCount = (data.courses || []).filter(c => c.examTaskId).length;
   let html = `<div id="my-exams-sec" class="card" style="margin-top:14px">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
       <div>
         <div class="li-title">我的考试</div>
-        <div class="li-sub">共 ${exams.length} 场 · ${data.examUpdatedAt ? ('同步于 ' + esc(data.examUpdatedAt)) : ('周课表联动已' + (showExamGrid ? '开启' : '关闭'))}</div>
+        <div class="li-sub">共 ${exams.length} 场 · ${showExamGrid ? ('已生成 ' + taskCount + ' 条主课表任务') : '自动转课表任务已关闭'}${data.examUpdatedAt ? (' · ' + esc(data.examUpdatedAt)) : ''}</div>
       </div>
       <div style="display:flex;gap:6px;flex:0 0 auto">
-        <button class="chip sm ${showExamGrid ? 'on' : ''}" id="btn-toggle-examgrid" title="在考试周的周课表网格上自动标出考试">周表联动</button>
+        <button class="chip sm ${showExamGrid ? 'on' : ''}" id="btn-toggle-examgrid" title="将考试按时间自动转换为自建任务写入主课表">课表任务</button>
         <button class="btn primary" id="btn-sync-exams" style="width:auto;padding:0 14px;height:34px;font-size:13px" ${state.examSyncing ? 'disabled' : ''}>
           ${state.examSyncing ? '查询中…' : '同步教务'}
         </button>

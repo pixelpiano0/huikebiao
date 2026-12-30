@@ -112,8 +112,11 @@ document.addEventListener('click', ev => {
   if (t.id === 'btn-toggle-examgrid') {
     data.prefs = Object.assign({}, DEFAULT_PREFS, data.prefs || {});
     data.prefs.examInGrid = data.prefs.examInGrid === false;
+    const sr = syncExamsToCourseTasks({ forceRestore: data.prefs.examInGrid });
     save(); refresh();
-    toast(data.prefs.examInGrid ? '已开启：教务考试同步显示在考试周课表' : '已关闭考试周课表联动');
+    toast(data.prefs.examInGrid
+      ? `已将 ${sr.added + sr.updated} 场考试作为自建任务添加到主课表`
+      : '已从主课表移除自动生成的考试任务');
     return;
   }
 
@@ -255,6 +258,7 @@ document.addEventListener('click', ev => {
     const k = t.dataset.prefToggle;
     data.prefs = Object.assign({}, DEFAULT_PREFS, data.prefs || {});
     data.prefs[k] = !data.prefs[k];
+    if (k === 'examInGrid') syncExamsToCourseTasks({ forceRestore: data.prefs.examInGrid });
     save(); renderSettings();
     toast('设置已更新');
     return;
@@ -306,6 +310,11 @@ document.addEventListener('click', ev => {
   }
   if (t.dataset.gdel) {
     if (!confirm('删除这个安排？')) return;
+    const target = data.courses.find(c => c.id === t.dataset.gdel);
+    if (target && target.examTaskId) {
+      if (!Array.isArray(data.deletedExamTasks)) data.deletedExamTasks = [];
+      if (data.deletedExamTasks.indexOf(target.examTaskId) < 0) data.deletedExamTasks.push(target.examTaskId);
+    }
     data.courses = data.courses.filter(c => c.id !== t.dataset.gdel);
     save(); closeSheet(); refresh(); toast('已删除');
     return;
@@ -424,6 +433,10 @@ window.__onNotifPermResult = function (granted) {
   window.addEventListener('resize', () => { window.__syncBar(); });
   window.__syncBar();
   jsDiag('启动 绘课表 v' + APP_VERSION);
+  if (Array.isArray(data.exams) && data.exams.length && (!data.prefs || data.prefs.examInGrid !== false)) {
+    const sr = syncExamsToCourseTasks({ forceRestore: false });
+    if (sr.added > 0 || sr.removed > 0) save();
+  }
   syncWidget();
   switchTab('week');
   /*__SW_REGISTER__*/

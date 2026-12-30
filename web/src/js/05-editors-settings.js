@@ -106,8 +106,13 @@ function openCourseDetail(id, dateStr) {
   const h = courseHue(c);
   const ds = dateStr || ymd(addDays(weekStartFor(state.weekOffset), (c.day || 1) - 1));
   const done = c.custom && isCourseDoneOn(c, ds);
-  const typeLabel = c.custom ? (c.dates && c.dates.length ? '自建任务（单周）' : '自建任务（每周）')
-    : (c.manual ? '手动添加课程' : '门户导入课程');
+  const typeLabel = c.examTaskId
+    ? `教务考试自建任务（${ds}）`
+    : (c.custom ? (c.dates && c.dates.length ? '自建任务（单周）' : '自建任务（每周）')
+      : (c.manual ? '手动添加课程' : '门户导入课程'));
+  const timeText = (c.exactStart && c.exactEnd)
+    ? `周${WEEK_CN[c.day - 1]} ${c.exactStart} – ${c.exactEnd}`
+    : `周${WEEK_CN[c.day - 1]} ${r.text}`;
 
   openSheet(`
     <h3 style="display:flex;align-items:center;gap:8px">
@@ -115,11 +120,13 @@ function openCourseDetail(id, dateStr) {
       <span style="${done ? 'text-decoration:line-through;opacity:.65' : ''}">${esc(c.name)}</span>
     </h3>
     <div class="kg">
-      <div class="kv"><div class="k">时间</div><div class="v">周${WEEK_CN[c.day - 1]} ${r.text}</div></div>
-      <div class="kv"><div class="k">节次</div><div class="v">第 ${c.start}–${c.start + c.span - 1} 节</div></div>
-      <div class="kv" style="grid-column:1/-1"><div class="k">地点</div><div class="v">${esc(c.room || '未填写')}</div></div>
+      <div class="kv"><div class="k">时间</div><div class="v">${esc(timeText)}</div></div>
+      <div class="kv"><div class="k">占用节次</div><div class="v">第 ${c.start}–${c.start + c.span - 1} 节</div></div>
+      <div class="kv" style="grid-column:1/-1"><div class="k">${c.examTaskId ? '考场与时间备注' : '地点'}</div><div class="v">${esc(c.room || '未填写')}</div></div>
+      ${c.examSession ? `<div class="kv"><div class="k">考试场次</div><div class="v">${esc(c.examSession)}</div></div>` : ''}
+      ${c.examSeat ? `<div class="kv"><div class="k">座位号</div><div class="v">${esc(c.examSeat)}</div></div>` : ''}
       ${c.teacher ? `<div class="kv" style="grid-column:1/-1"><div class="k">任课教师</div><div class="v">${esc(c.teacher)}</div></div>` : ''}
-      <div class="kv" style="grid-column:1/-1"><div class="k">来源 / 状态</div><div class="v">${typeLabel}${c.dates && c.dates.length > 1 ? ` · 共 ${c.dates.length} 次课` : ''}${done ? ' · ✓ 本次已完成' : ''}</div></div>
+      <div class="kv" style="grid-column:1/-1"><div class="k">来源 / 状态</div><div class="v">${esc(typeLabel)}${c.dates && c.dates.length > 1 ? ` · 共 ${c.dates.length} 次课` : ''}${done ? ' · ✓ 本次已完成' : ''}</div></div>
     </div>
     <div class="sheet-actions">
       ${c.custom ? `<button class="btn ${done ? '' : 'ok'}" id="sd-done">${done ? '撤销完成' : '✓ 标记完成'}</button>` : ''}
@@ -141,6 +148,10 @@ function openCourseDetail(id, dateStr) {
   $('#sd-edit').onclick = () => c.custom ? openTaskEditor(c.id) : openCourseEditor(c.id);
   $('#sd-del').onclick = () => {
     if (!confirm(`删除「${c.name}」？`)) return;
+    if (c.examTaskId) {
+      if (!Array.isArray(data.deletedExamTasks)) data.deletedExamTasks = [];
+      if (data.deletedExamTasks.indexOf(c.examTaskId) < 0) data.deletedExamTasks.push(c.examTaskId);
+    }
     data.courses = data.courses.filter(x => x.id !== c.id);
     save(); closeSheet(); refresh(); toast('已删除');
   };
@@ -218,8 +229,12 @@ function openExamDetail(examId) {
     btnJump.onclick = () => {
       if (data.prefs && data.prefs.examInGrid === false) {
         data.prefs.examInGrid = true;
-        save();
       }
+      if (Array.isArray(data.deletedExamTasks)) {
+        data.deletedExamTasks = data.deletedExamTasks.filter(id => id !== ex.id);
+      }
+      syncExamsToCourseTasks({ forceRestore: false });
+      save();
       const targetMon = mondayOf(parseYmd(ex.date));
       const curMon = mondayOf(new Date());
       state.weekOffset = Math.round((targetMon - curMon) / (7 * 86400000));
@@ -360,6 +375,10 @@ function openTaskEditor(editId) {
   if (delBtn) {
     delBtn.onclick = () => {
       if (!confirm(`删除任务「${existing.name}」？`)) return;
+      if (existing.examTaskId) {
+        if (!Array.isArray(data.deletedExamTasks)) data.deletedExamTasks = [];
+        if (data.deletedExamTasks.indexOf(existing.examTaskId) < 0) data.deletedExamTasks.push(existing.examTaskId);
+      }
       data.courses = data.courses.filter(x => x.id !== existing.id);
       save(); closeSheet(); refresh(); toast('已删除任务');
     };
@@ -387,10 +406,14 @@ function openTaskEditor(editId) {
 
     const roomVal = $('#tk-room').value.trim();
     if (existing) {
+      const keepDates = ($('#tk-repeat').value === 'once' && existing.examTaskId && existing.dates && existing.dates.length)
+        ? existing.dates.slice()
+        : dates.slice();
       Object.assign(existing, {
         name, room: roomVal, day,
         start: runs[0][0], span: runs[0][1] - runs[0][0] + 1,
-        custom: true, hue: pickedHue, dates: dates.slice()
+        custom: true, hue: pickedHue, dates: keepDates,
+        userEdited: true
       });
       for (let rIdx = 1; rIdx < runs.length; rIdx++) {
         data.courses.push({
@@ -541,6 +564,7 @@ function loadDemoExperienceData() {
     { id: 'demo-ex-1', kind: 'unified', term: data.examTerm, courseCode: 'DEMO101', name: '高等数学（期末示例）', rawTime: `${exDay1} 09:00~11:00`, date: exDay1, start: '09:00', end: '11:00', room: '树人楼南405', examCampus: '东园', homeCampus: '东园', teacher: '示例教师', seatNo: '28', ticketNo: '', sessionCode: '1201', examType: '统考安排', weekInfo: '', remark: '' },
     { id: 'demo-ex-2', kind: 'unified', term: data.examTerm, courseCode: 'DEMO102', name: '大学英语精读（期末示例）', rawTime: `${exDay2} 14:30~16:30`, date: exDay2, start: '14:30', end: '16:30', room: '诚意楼204', examCampus: '西园', homeCampus: '西园', teacher: '示例教师', seatNo: '', ticketNo: '', sessionCode: '1402', examType: '统考安排', weekInfo: '', remark: '' }
   ];
+  syncExamsToCourseTasks({ forceRestore: true });
   save();
   switchTab('week');
   toast('✨ 已载入体验课表与日程（随时可在设置清空或覆盖导入）', 2600);
@@ -718,8 +742,8 @@ function renderSettings() {
     </button>
     <button class="list-item" data-pref-toggle="examInGrid">
       <div class="li-main">
-        <div class="li-title">将教务「考试信息」显示在考试周课表</div>
-        <div class="li-sub">在对应考试周自动标出红色「考试」色块与考场地点</div>
+        <div class="li-title">将教务「考试信息」自动添加为主课表自建任务</div>
+        <div class="li-sub">按考试时间自动换算节次生成单周自建任务，支持标记完成、改色编辑与上滑任务面板查看</div>
       </div>
       <span class="switch ${prefs.examInGrid !== false ? 'on' : ''}"></span>
     </button>

@@ -684,6 +684,123 @@ function periodRange(start, span) {
   return { s: a.s, e: b.e, text: a.s + ' – ' + b.e };
 }
 
+/** 根据考试起止钟点（如 09:00~11:00、14:30~16:30）精确换算覆盖的课表起始节次与跨度 */
+function examTimeToPeriods(startHm, endHm) {
+  const p = data.periods || CSUFT_DEFAULT_PERIODS;
+  if (!startHm || !/^\d{1,2}:\d{2}$/.test(startHm)) return { start: 1, span: 2 };
+  const sMin = hm2min(startHm);
+  const eMin = (endHm && /^\d{1,2}:\d{2}$/.test(endHm) && hm2min(endHm) > sMin)
+    ? hm2min(endHm) : (sMin + 120);
+
+  let start = p[p.length - 1].n;
+  for (let i = 0; i < p.length; i++) {
+    if (hm2min(p[i].e) > sMin) { start = p[i].n; break; }
+  }
+  let endP = start;
+  for (let i = 0; i < p.length; i++) {
+    if (hm2min(p[i].s) < eMin) endP = Math.max(endP, p[i].n);
+  }
+  const span = Math.min(p.length - start + 1, Math.max(1, endP - start + 1));
+  return { start, span };
+}
+
+/**
+ * 将教务考试列表（data.exams）以「自建任务（custom: true）」形式同步到主课表 data.courses：
+ * - 按具体考试日期写入单周自建任务（dates: [ex.date]），同时在主课表、底部上滑「我的任务」、今天、桌面小组件中生效；
+ * - 门户刷新课表时（保留 c.custom）不会被覆盖，且支持像普通自建任务一样标记完成、改色、编辑备注或删除；
+ * - 再次同步教务时按 examTaskId 原位更新考场与排座号，不产生重复任务。
+ */
+function syncExamsToCourseTasks(opts = {}) {
+  const forceRestore = !!opts.forceRestore;
+  const enabled = !data.prefs || data.prefs.examInGrid !== false;
+  if (!enabled) {
+    const before = data.courses.length;
+    data.courses = (data.courses || []).filter(c => !c.examTaskId);
+    return { added: 0, updated: 0, removed: before - data.courses.length };
+  }
+
+  const exams = Array.isArray(data.exams) ? data.exams : [];
+  const deletedSet = new Set(Array.isArray(data.deletedExamTasks) ? data.deletedExamTasks : []);
+  if (forceRestore) {
+    deletedSet.clear();
+    data.deletedExamTasks = [];
+  }
+
+  const validIds = new Set();
+  let added = 0, updated = 0;
+
+  exams.forEach(ex => {
+    if (!ex || !ex.id || !ex.date || !/^\d{4}-\d{2}-\d{2}$/.test(ex.date)) return;
+    validIds.add(ex.id);
+    if (deletedSet.has(ex.id)) return;
+
+    const dObj = parseYmd(ex.date);
+    const day = dObj.getDay() === 0 ? 7 : dObj.getDay();
+    const { start, span } = examTimeToPeriods(ex.start, ex.end);
+    const campTxt = ex.examCampus
+      ? (/园$|区$/.test(ex.examCampus) ? ex.examCampus : (ex.examCampus + '校区')) : '';
+    const timeTxt = ex.start ? (ex.start + (ex.end ? '–' + ex.end : '')) : '';
+    const roomStr = [timeTxt, campTxt, ex.room || '考场待定', ex.seatNo ? ('座' + ex.seatNo) : '']
+      .filter(Boolean).join(' ');
+
+    const existing = (data.courses || []).find(c => c.examTaskId === ex.id);
+    if (existing) {
+      existing.day = day;
+      existing.start = start;
+      existing.span = span;
+      existing.dates = [ex.date];
+      existing.exactStart = ex.start || '';
+      existing.exactEnd = ex.end || '';
+      existing.examCampus = ex.examCampus || '';
+      existing.examRoom = ex.room || '';
+      existing.examSeat = ex.seatNo || '';
+      existing.examSession = ex.sessionCode || '';
+      existing.examTerm = ex.term || data.examTerm || '';
+      if (ex.teacher) existing.teacher = ex.teacher;
+      if (!existing.userEdited) {
+        existing.name = ex.name;
+        existing.room = roomStr;
+      }
+      updated++;
+    } else {
+      data.courses.push({
+        id: 'extk_' + ex.id,
+        examTaskId: ex.id,
+        examTerm: ex.term || data.examTerm || '',
+        name: ex.name,
+        room: roomStr,
+        teacher: ex.teacher || '',
+        day,
+        start,
+        span,
+        custom: true,
+        hue: 350,
+        dates: [ex.date],
+        doneDates: [],
+        exactStart: ex.start || '',
+        exactEnd: ex.end || '',
+        examCampus: ex.examCampus || '',
+        examRoom: ex.room || '',
+        examSeat: ex.seatNo || '',
+        examSession: ex.sessionCode || ''
+      });
+      added++;
+    }
+  });
+
+  // 清理当前学期在教务端已被撤销的旧考试任务（跨学期历史任务保留）
+  const curTerm = data.examTerm || '';
+  const beforeClean = data.courses.length;
+  data.courses = data.courses.filter(c => {
+    if (!c.examTaskId) return true;
+    if (curTerm && c.examTerm && c.examTerm !== curTerm) return true;
+    return validIds.has(c.examTaskId);
+  });
+  const removed = beforeClean - data.courses.length;
+  data.examTasksBootstrapped = true;
+  return { added, updated, removed };
+}
+
 function minutesToPeriodStart(min) {
   let best = 1, bestDiff = 1e9;
   data.periods.forEach(p => {
@@ -776,68 +893,45 @@ function toggleEventDone(id, dateStr) {
   return nowDone;
 }
 
-/** 将某一周内带具体钟点的「日程」与「教务考试」转换为周课表可渲染的虚拟块 */
+/** 将某一周内带具体钟点的「日程」转换为周课表可渲染的虚拟块（教务考试已直接作为自建任务写入 data.courses，无需重复虚拟渲染） */
 function agendaEventsForWeek(mon) {
   const showAgenda = !!(data.prefs && data.prefs.agendaInGrid);
-  const showExam = !data.prefs || data.prefs.examInGrid !== false;
-  if (!showAgenda && !showExam) return [];
+  const hasOrphanExams = (!data.prefs || data.prefs.examInGrid !== false)
+    && (data.exams || []).some(ex => ex && ex.date && !(data.courses || []).some(c => c.examTaskId === ex.id)
+      && !(Array.isArray(data.deletedExamTasks) && data.deletedExamTasks.indexOf(ex.id) >= 0));
+  if (hasOrphanExams) {
+    syncExamsToCourseTasks({ forceRestore: false });
+  }
+  if (!showAgenda) return [];
   const out = [];
   for (let i = 0; i < 7; i++) {
     const d = addDays(mon, i);
     const ds = ymd(d);
     const day = i + 1;
-    if (showAgenda) {
-      (data.events || []).forEach(ev => {
-        if (!ev.start || !/^\d{1,2}:\d{2}$/.test(ev.start)) return;
-        if (!eventOnDate(ev, d)) return;
-        const sMin = hm2min(ev.start);
-        const eMin = (ev.end && /^\d{1,2}:\d{2}$/.test(ev.end) && hm2min(ev.end) > sMin) ? hm2min(ev.end) : (sMin + 45);
-        const start = Math.min(Math.max(1, minutesToPeriodStart(sMin)), data.periods.length);
-        const endP = Math.max(start, minutesToPeriodEnd(eMin));
-        const span = Math.min(data.periods.length - start + 1, Math.max(1, endP - start + 1));
-        out.push({
-          id: 'ag:' + ev.id + ':' + ds,
-          eventId: ev.id,
-          eventDate: ds,
-          fromAgenda: true,
-          custom: true,
-          name: ev.title,
-          room: ev.note || (ev.start + (ev.end ? '–' + ev.end : '')),
-          day,
-          start,
-          span,
-          hue: 35,
-          dates: [ds],
-          doneDates: Array.isArray(ev.doneDates) ? ev.doneDates.slice() : []
-        });
+    (data.events || []).forEach(ev => {
+      if (!ev.start || !/^\d{1,2}:\d{2}$/.test(ev.start)) return;
+      if (!eventOnDate(ev, d)) return;
+      const sMin = hm2min(ev.start);
+      const eMin = (ev.end && /^\d{1,2}:\d{2}$/.test(ev.end) && hm2min(ev.end) > sMin) ? hm2min(ev.end) : (sMin + 45);
+      const start = Math.min(Math.max(1, minutesToPeriodStart(sMin)), data.periods.length);
+      const endP = Math.max(start, minutesToPeriodEnd(eMin));
+      const span = Math.min(data.periods.length - start + 1, Math.max(1, endP - start + 1));
+      out.push({
+        id: 'ag:' + ev.id + ':' + ds,
+        eventId: ev.id,
+        eventDate: ds,
+        fromAgenda: true,
+        custom: true,
+        name: ev.title,
+        room: ev.note || (ev.start + (ev.end ? '–' + ev.end : '')),
+        day,
+        start,
+        span,
+        hue: 35,
+        dates: [ds],
+        doneDates: Array.isArray(ev.doneDates) ? ev.doneDates.slice() : []
       });
-    }
-    if (showExam) {
-      (data.exams || []).forEach(ex => {
-        if (!ex || ex.date !== ds || !ex.start || !/^\d{1,2}:\d{2}$/.test(ex.start)) return;
-        const sMin = hm2min(ex.start);
-        const eMin = (ex.end && /^\d{1,2}:\d{2}$/.test(ex.end) && hm2min(ex.end) > sMin) ? hm2min(ex.end) : (sMin + 120);
-        const start = Math.min(Math.max(1, minutesToPeriodStart(sMin)), data.periods.length);
-        const endP = Math.max(start, minutesToPeriodEnd(eMin));
-        const span = Math.min(data.periods.length - start + 1, Math.max(1, endP - start + 1));
-        const locTxt = [ex.examCampus, ex.room, ex.seatNo ? ('座' + ex.seatNo) : ''].filter(Boolean).join(' ');
-        out.push({
-          id: 'ex:' + ex.id + ':' + ds,
-          examId: ex.id,
-          examDate: ds,
-          fromExam: true,
-          custom: true,
-          name: ex.name,
-          room: locTxt || (ex.start + (ex.end ? '–' + ex.end : '')),
-          day,
-          start,
-          span,
-          hue: 4,
-          dates: [ds],
-          doneDates: []
-        });
-      });
-    }
+    });
   }
   return out;
 }
@@ -867,8 +961,12 @@ function buildIcsCalendar() {
   let count = 0;
 
   const monNow = mondayOf(new Date());
+  const exportedExamIds = new Set();
   (data.courses || []).forEach(c => {
+    if (c.examTaskId) exportedExamIds.add(c.examTaskId);
     const r = periodRange(c.start, c.span);
+    const sHm = (c.exactStart && /^\d{1,2}:\d{2}$/.test(c.exactStart)) ? c.exactStart : r.s;
+    const eHm = (c.exactEnd && /^\d{1,2}:\d{2}$/.test(c.exactEnd)) ? c.exactEnd : r.e;
     let targetDates = (c.dates && c.dates.length) ? c.dates.slice() : [];
     // 对没有具体日期的每周固定任务/手动课程，生成近 16 周实例
     if (!targetDates.length) {
@@ -882,18 +980,20 @@ function buildIcsCalendar() {
       lines.push('BEGIN:VEVENT');
       lines.push('UID:' + c.id + '-' + ds + '@huikebiao.local');
       lines.push('DTSTAMP:' + stamp);
-      lines.push('DTSTART;TZID=Asia/Shanghai:' + toIcsLocalDT(ds, r.s));
-      lines.push('DTEND;TZID=Asia/Shanghai:' + toIcsLocalDT(ds, r.e));
-      lines.push('SUMMARY:' + icsEscape((c.custom ? '[任务] ' : '') + c.name));
+      lines.push('DTSTART;TZID=Asia/Shanghai:' + toIcsLocalDT(ds, sHm));
+      lines.push('DTEND;TZID=Asia/Shanghai:' + toIcsLocalDT(ds, eHm));
+      const prefix = c.examTaskId ? '[考试] ' : (c.custom ? '[任务] ' : '');
+      lines.push('SUMMARY:' + icsEscape(prefix + c.name));
       if (c.room) lines.push('LOCATION:' + icsEscape(c.room));
-      const desc = ['第 ' + c.start + '–' + (c.start + c.span - 1) + ' 节'];
+      const desc = [c.exactStart ? ('考试时间：' + sHm + '–' + eHm) : ('第 ' + c.start + '–' + (c.start + c.span - 1) + ' 节')];
       if (c.teacher) desc.push('教师：' + c.teacher);
       lines.push('DESCRIPTION:' + icsEscape(desc.join(' · ')));
-      if (remind > 0) {
+      const leadM = c.examTaskId ? Math.max(remind, 30) : remind;
+      if (leadM > 0) {
         lines.push('BEGIN:VALARM');
         lines.push('ACTION:DISPLAY');
-        lines.push('DESCRIPTION:' + icsEscape('即将开始：' + c.name));
-        lines.push('TRIGGER:-PT' + remind + 'M');
+        lines.push('DESCRIPTION:' + icsEscape((c.examTaskId ? '考试即将开始：' : '即将开始：') + c.name));
+        lines.push('TRIGGER:-PT' + leadM + 'M');
         lines.push('END:VALARM');
       }
       lines.push('END:VEVENT');
@@ -923,7 +1023,7 @@ function buildIcsCalendar() {
   });
 
   (data.exams || []).forEach(ex => {
-    if (!ex || !ex.date) return;
+    if (!ex || !ex.date || exportedExamIds.has(ex.id)) return;
     count++;
     lines.push('BEGIN:VEVENT');
     lines.push('UID:exam-' + ex.id + '@huikebiao.local');
@@ -1540,7 +1640,7 @@ function courseDateRange() {
 }
 
 function maxTeachingWeek() {
-  let m = 0;
+  let m = 20; // 标准学期含第 19–20 考试周，确保结课后的期末考试周在跳周面板中始终可见
   if (data.weekMap) {
     Object.keys(data.weekMap).forEach(k => { const v = +data.weekMap[k]; if (v > m) m = v; });
   }
@@ -1721,16 +1821,17 @@ function buildWeekPane(offset) {
       : (c.custom && isCourseDoneOn(c, cellDate));
 
     const el = document.createElement('div');
+    const isExamTask = !!(c.fromExam || c.examTaskId);
     el.className = 'course' +
       (span <= 1 ? ' short' : '') +
       (c.custom ? ' custom' : '') +
       (c.fromAgenda ? ' from-agenda' : '') +
-      (c.fromExam ? ' from-exam' : '') +
+      (isExamTask ? ' from-exam' : '') +
       (isDone ? ' is-done' : '');
     el.style.setProperty('--h', h);
     el.style.gridColumn = c.day + 1;
     el.style.gridRow = `${startRow} / span ${span}`;
-    if (c.fromExam) el.style.zIndex = '22';
+    if (isExamTask) el.style.zIndex = '22';
     else if (c.custom || c.fromAgenda) el.style.zIndex = '20';
     const merged = c.__n > 1;
     if (merged) {
@@ -1741,16 +1842,16 @@ function buildWeekPane(offset) {
     const shownName = (merged && c.__isTop) ? `${c.name} 等${c.__n}个` : c.name;
     let tagHtml = '';
     if (isDone) tagHtml = '<div class="ctag done-tag">✓ 完成</div>';
-    else if (c.fromExam) tagHtml = '<div class="ctag exam-tag">考试</div>';
+    else if (isExamTask) tagHtml = '<div class="ctag exam-tag">考试</div>';
     else if (c.fromAgenda) tagHtml = '<div class="ctag agenda-tag">日程</div>';
     else if (c.custom) tagHtml = '<div class="ctag">任务</div>';
 
-    const endLabel = (c.fromExam && c.examId)
+    const endLabel = c.exactEnd || ((c.fromExam && c.examId)
       ? ((data.exams.find(x => x.id === c.examId) || {}).end || r0.e)
-      : r0.e;
+      : r0.e);
     el.innerHTML = `<div class="cbody"><div class="cname">${esc(shownName)}</div>` +
       (c.room ? `<div class="croom">${esc(c.room)}</div>` : '') +
-      (span >= 3 && !c.fromExam ? `<div class="cdur">${dur} 分钟</div>` : '') +
+      (span >= 3 && !isExamTask ? `<div class="cdur">${dur} 分钟</div>` : '') +
       tagHtml +
       `</div><div class="cend">${esc(endLabel)}</div>`;
 
@@ -1941,24 +2042,37 @@ function initPager() {
   });
 }
 
-/* ---------- 21 周快速跳周面板 ---------- */
+/* ---------- 21 周快速跳周面板（自动纳入含考试任务的周次并标注「考试」） ---------- */
+function weekHasExam(off) {
+  const mon = weekStartFor(off);
+  const a = ymd(mon), b = ymd(addDays(mon, 6));
+  const inCourses = (data.courses || []).some(c => c.examTaskId && courseInWeek(c, a, b));
+  if (inCourses) return true;
+  return (data.exams || []).some(ex => ex && ex.date && ex.date >= a && ex.date <= b);
+}
+
 function openWeekPicker() {
   const cur = state.weekOffset;
-  const items = [cur];
-  for (let i = 1; i <= 10; i++) {
-    if (teachingWeekOf(cur - i) !== null) items.push(cur - i);
-    if (teachingWeekOf(cur + i) !== null) items.push(cur + i);
+  const set = new Set([cur]);
+  for (let i = 1; i <= 12; i++) {
+    if (teachingWeekOf(cur - i) !== null || weekHasExam(cur - i)) set.add(cur - i);
+    if (teachingWeekOf(cur + i) !== null || weekHasExam(cur + i)) set.add(cur + i);
   }
+  const items = Array.from(set);
   if (!items.length) { toast('这一周没有对应的教学周'); return; }
   items.sort((a, b) => a - b);
   const cells = items.map(off => {
     const mon = weekStartFor(off);
     const tw = teachingWeekOf(off);
+    const hasEx = weekHasExam(off);
     const cls = 'wk' + (off === cur ? ' on' : '') + (off === 0 ? ' now' : '');
     const sub = tw ? `第${tw}周` : (off === 0 ? '本周' : `${off > 0 ? '+' : ''}${off}周`);
+    const topTag = off === 0
+      ? '<i class="nowtag">本周</i>'
+      : (hasEx ? '<i class="nowtag" style="color:var(--danger);opacity:.85">考试</i>' : '');
     return `<button class="${cls}" data-week="${off}">
       <b>${mon.getMonth() + 1}/${mon.getDate()}</b><span>${sub}</span>
-      ${off === 0 ? '<i class="nowtag">本周</i>' : ''}</button>`;
+      ${topTag}</button>`;
   }).join('');
   openSheet(`<h3>跳到哪一周</h3>
     <div class="wkgrid">${cells}</div>
@@ -2027,13 +2141,14 @@ function renderTaskSheet() {
     const rs = rowOf[c.start], re = rowOf[last];
     if (!rs || !re) return;
     const r0 = periodRange(c.start, c.span);
+    const timeTxt = (c.exactStart && c.exactEnd) ? `${c.exactStart}–${c.exactEnd}` : `${r0.s}–${r0.e}`;
     const ds = ymd(addDays(mon, (c.day || 1) - 1));
     const done = isCourseDoneOn(c, ds);
     parts.push(`<div class="minib${done ? ' is-done' : ''}" data-tdetail="${c.id}" data-tdate="${ds}"
       style="--h:${courseHue(c)};grid-column:${c.day + 1};grid-row:${rs}/span ${re - rs + 1}">
-      <div class="mb-n">${done ? '✓ ' : ''}${esc(c.name)}</div>
-      <div class="mb-t">${r0.s}–${r0.e}</div>
-      ${c.room ? `<div class="mb-r">${esc(c.room)}</div>` : ''}
+      <div class="mb-n">${done ? '✓ ' : (c.examTaskId ? '[考] ' : '')}${esc(c.name)}</div>
+      <div class="mb-t">${esc(timeTxt)}</div>
+      ${c.room ? `<div class="mb-r">${esc(c.examRoom || c.room)}</div>` : ''}
     </div>`);
   });
   parts.push('</div>');
@@ -2309,16 +2424,19 @@ function renderToday() {
   } else {
     html += `<div class="card">` + list.map(c => {
       const r = periodRange(c.start, c.span);
+      const sTxt = c.exactStart || r.s;
+      const eTxt = c.exactEnd || r.e;
       const h = courseHue(c);
       const on = nx && nx.c.id === c.id;
       const done = c.custom && isCourseDoneOn(c, ds);
+      const badgeLabel = c.examTaskId ? (done ? '✓ 已考完' : '考试任务') : (done ? '✓ 已完成' : '自建任务');
       return `<div class="rowitem${done ? ' is-done' : ''}" data-tdetail="${c.id}" data-tdate="${ds}" style="cursor:pointer">
-        <div class="timebox"><b>${r.s}</b>${r.e}</div>
+        <div class="timebox"><b>${esc(sTxt)}</b>${esc(eTxt)}</div>
         <div class="barwrap" style="--h:${h}"></div>
         <div class="rowmain">
           <div class="rowtitle">${esc(c.name)}</div>
           <div class="rowmeta">第 ${c.start}–${c.start + c.span - 1} 节${c.room ? ' · ' + esc(c.room) : ''}${c.teacher ? ' · ' + esc(c.teacher) : ''}</div>
-          ${c.custom ? `<span class="badge" style="--h:${h}">${done ? '✓ 已完成' : '自建任务'}</span>` : ''}
+          ${c.custom ? `<span class="badge" style="--h:${h}">${badgeLabel}</span>` : ''}
           ${on ? `<span class="badge" style="--h:${h}">${nx.ongoing ? '进行中' : '即将开始'}</span>` : ''}
         </div>
         ${c.custom ? `<button class="checkbtn${done ? ' on' : ''}" data-course-toggle="${c.id}" data-tdate="${ds}" title="标记完成">✓</button>` : ''}
@@ -2502,6 +2620,7 @@ function applyImportedExams(rawText, options = {}) {
     data.examTerms = recentAcademicTerms(data.examTerm);
   }
   data.examUpdatedAt = `${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const syncRes = syncExamsToCourseTasks({ forceRestore: true });
   save();
   if (state.tab !== 'agenda') {
     switchTab('agenda');
@@ -2513,9 +2632,10 @@ function applyImportedExams(rawText, options = {}) {
     const sec = $('#my-exams-sec');
     if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, 50);
+  const taskNote = (syncRes.added + syncRes.updated) > 0 ? '，已作为自建任务写入主课表' : '';
   toast(list.length
-    ? `✓ 已更新 ${data.examTerm} 考试安排（共 ${list.length} 场）`
-    : `已查询 ${data.examTerm} 学期：教务暂无已发布考试安排`, 2600);
+    ? `✓ 已更新 ${data.examTerm} 考试（共 ${list.length} 场${taskNote}）`
+    : `已查询 ${data.examTerm} 学期：教务暂无已发布考试安排`, 2800);
 }
 
 function fallbackToInteractiveExam(reason, term) {
@@ -2653,7 +2773,7 @@ function renderAgenda() {
   html += renderMyExamsSection();
 
   html += `<div class="section-label">说明</div><div class="card muted" style="font-size:12px;line-height:1.65">
-    日程与教务考试信息均保存在本机离线可用。开启各自的「周表联动」后，带具体时间的日程与考试都会自动映射显示在对应周课表、桌面小组件及系统日历导出（.ics）中。</div>`;
+    日程与教务考试信息均保存在本机离线可用。开启「课表任务」后，每场考试会根据考试时间自动换算节次，以「自建任务」形式添加到主课表对应周次（支持标记完成、改色编辑、底部上滑任务面板查看及桌面小组件同步）。</div>`;
   $('#agendaBody').innerHTML = html;
 
   const sel = $('#exam-term-sel');
@@ -2686,6 +2806,8 @@ function renderSingleExamCard(ex, st) {
   if (ex.teacher) kvs.push(`<span class="exam-kv">教师 <b>${esc(ex.teacher)}</b></span>`);
   if (ex.ticketNo) kvs.push(`<span class="exam-kv">准考证 <b>${esc(ex.ticketNo)}</b></span>`);
   if (ex.kind === 'inclass' && ex.examType) kvs.push(`<span class="exam-kv">类型 <b>${esc(ex.examType)}</b></span>`);
+  const inTask = (data.courses || []).some(c => c.examTaskId === ex.id);
+  if (inTask) kvs.push(`<span class="exam-kv" style="color:var(--ok);background:rgba(22,163,74,.11)">✓ 已加入主课表任务</span>`);
 
   return `<div class="exam-card ${st.cls}" data-exam-detail="${esc(ex.id)}">
     <div class="exam-head">
@@ -2713,14 +2835,15 @@ function renderMyExamsSection() {
   const upcoming = enriched.filter(x => !x.st.finished);
   const finished = enriched.filter(x => x.st.finished);
 
+  const taskCount = (data.courses || []).filter(c => c.examTaskId).length;
   let html = `<div id="my-exams-sec" class="card" style="margin-top:14px">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
       <div>
         <div class="li-title">我的考试</div>
-        <div class="li-sub">共 ${exams.length} 场 · ${data.examUpdatedAt ? ('同步于 ' + esc(data.examUpdatedAt)) : ('周课表联动已' + (showExamGrid ? '开启' : '关闭'))}</div>
+        <div class="li-sub">共 ${exams.length} 场 · ${showExamGrid ? ('已生成 ' + taskCount + ' 条主课表任务') : '自动转课表任务已关闭'}${data.examUpdatedAt ? (' · ' + esc(data.examUpdatedAt)) : ''}</div>
       </div>
       <div style="display:flex;gap:6px;flex:0 0 auto">
-        <button class="chip sm ${showExamGrid ? 'on' : ''}" id="btn-toggle-examgrid" title="在考试周的周课表网格上自动标出考试">周表联动</button>
+        <button class="chip sm ${showExamGrid ? 'on' : ''}" id="btn-toggle-examgrid" title="将考试按时间自动转换为自建任务写入主课表">课表任务</button>
         <button class="btn primary" id="btn-sync-exams" style="width:auto;padding:0 14px;height:34px;font-size:13px" ${state.examSyncing ? 'disabled' : ''}>
           ${state.examSyncing ? '查询中…' : '同步教务'}
         </button>
@@ -3474,8 +3597,13 @@ function openCourseDetail(id, dateStr) {
   const h = courseHue(c);
   const ds = dateStr || ymd(addDays(weekStartFor(state.weekOffset), (c.day || 1) - 1));
   const done = c.custom && isCourseDoneOn(c, ds);
-  const typeLabel = c.custom ? (c.dates && c.dates.length ? '自建任务（单周）' : '自建任务（每周）')
-    : (c.manual ? '手动添加课程' : '门户导入课程');
+  const typeLabel = c.examTaskId
+    ? `教务考试自建任务（${ds}）`
+    : (c.custom ? (c.dates && c.dates.length ? '自建任务（单周）' : '自建任务（每周）')
+      : (c.manual ? '手动添加课程' : '门户导入课程'));
+  const timeText = (c.exactStart && c.exactEnd)
+    ? `周${WEEK_CN[c.day - 1]} ${c.exactStart} – ${c.exactEnd}`
+    : `周${WEEK_CN[c.day - 1]} ${r.text}`;
 
   openSheet(`
     <h3 style="display:flex;align-items:center;gap:8px">
@@ -3483,11 +3611,13 @@ function openCourseDetail(id, dateStr) {
       <span style="${done ? 'text-decoration:line-through;opacity:.65' : ''}">${esc(c.name)}</span>
     </h3>
     <div class="kg">
-      <div class="kv"><div class="k">时间</div><div class="v">周${WEEK_CN[c.day - 1]} ${r.text}</div></div>
-      <div class="kv"><div class="k">节次</div><div class="v">第 ${c.start}–${c.start + c.span - 1} 节</div></div>
-      <div class="kv" style="grid-column:1/-1"><div class="k">地点</div><div class="v">${esc(c.room || '未填写')}</div></div>
+      <div class="kv"><div class="k">时间</div><div class="v">${esc(timeText)}</div></div>
+      <div class="kv"><div class="k">占用节次</div><div class="v">第 ${c.start}–${c.start + c.span - 1} 节</div></div>
+      <div class="kv" style="grid-column:1/-1"><div class="k">${c.examTaskId ? '考场与时间备注' : '地点'}</div><div class="v">${esc(c.room || '未填写')}</div></div>
+      ${c.examSession ? `<div class="kv"><div class="k">考试场次</div><div class="v">${esc(c.examSession)}</div></div>` : ''}
+      ${c.examSeat ? `<div class="kv"><div class="k">座位号</div><div class="v">${esc(c.examSeat)}</div></div>` : ''}
       ${c.teacher ? `<div class="kv" style="grid-column:1/-1"><div class="k">任课教师</div><div class="v">${esc(c.teacher)}</div></div>` : ''}
-      <div class="kv" style="grid-column:1/-1"><div class="k">来源 / 状态</div><div class="v">${typeLabel}${c.dates && c.dates.length > 1 ? ` · 共 ${c.dates.length} 次课` : ''}${done ? ' · ✓ 本次已完成' : ''}</div></div>
+      <div class="kv" style="grid-column:1/-1"><div class="k">来源 / 状态</div><div class="v">${esc(typeLabel)}${c.dates && c.dates.length > 1 ? ` · 共 ${c.dates.length} 次课` : ''}${done ? ' · ✓ 本次已完成' : ''}</div></div>
     </div>
     <div class="sheet-actions">
       ${c.custom ? `<button class="btn ${done ? '' : 'ok'}" id="sd-done">${done ? '撤销完成' : '✓ 标记完成'}</button>` : ''}
@@ -3509,6 +3639,10 @@ function openCourseDetail(id, dateStr) {
   $('#sd-edit').onclick = () => c.custom ? openTaskEditor(c.id) : openCourseEditor(c.id);
   $('#sd-del').onclick = () => {
     if (!confirm(`删除「${c.name}」？`)) return;
+    if (c.examTaskId) {
+      if (!Array.isArray(data.deletedExamTasks)) data.deletedExamTasks = [];
+      if (data.deletedExamTasks.indexOf(c.examTaskId) < 0) data.deletedExamTasks.push(c.examTaskId);
+    }
     data.courses = data.courses.filter(x => x.id !== c.id);
     save(); closeSheet(); refresh(); toast('已删除');
   };
@@ -3586,8 +3720,12 @@ function openExamDetail(examId) {
     btnJump.onclick = () => {
       if (data.prefs && data.prefs.examInGrid === false) {
         data.prefs.examInGrid = true;
-        save();
       }
+      if (Array.isArray(data.deletedExamTasks)) {
+        data.deletedExamTasks = data.deletedExamTasks.filter(id => id !== ex.id);
+      }
+      syncExamsToCourseTasks({ forceRestore: false });
+      save();
       const targetMon = mondayOf(parseYmd(ex.date));
       const curMon = mondayOf(new Date());
       state.weekOffset = Math.round((targetMon - curMon) / (7 * 86400000));
@@ -3728,6 +3866,10 @@ function openTaskEditor(editId) {
   if (delBtn) {
     delBtn.onclick = () => {
       if (!confirm(`删除任务「${existing.name}」？`)) return;
+      if (existing.examTaskId) {
+        if (!Array.isArray(data.deletedExamTasks)) data.deletedExamTasks = [];
+        if (data.deletedExamTasks.indexOf(existing.examTaskId) < 0) data.deletedExamTasks.push(existing.examTaskId);
+      }
       data.courses = data.courses.filter(x => x.id !== existing.id);
       save(); closeSheet(); refresh(); toast('已删除任务');
     };
@@ -3755,10 +3897,14 @@ function openTaskEditor(editId) {
 
     const roomVal = $('#tk-room').value.trim();
     if (existing) {
+      const keepDates = ($('#tk-repeat').value === 'once' && existing.examTaskId && existing.dates && existing.dates.length)
+        ? existing.dates.slice()
+        : dates.slice();
       Object.assign(existing, {
         name, room: roomVal, day,
         start: runs[0][0], span: runs[0][1] - runs[0][0] + 1,
-        custom: true, hue: pickedHue, dates: dates.slice()
+        custom: true, hue: pickedHue, dates: keepDates,
+        userEdited: true
       });
       for (let rIdx = 1; rIdx < runs.length; rIdx++) {
         data.courses.push({
@@ -3909,6 +4055,7 @@ function loadDemoExperienceData() {
     { id: 'demo-ex-1', kind: 'unified', term: data.examTerm, courseCode: 'DEMO101', name: '高等数学（期末示例）', rawTime: `${exDay1} 09:00~11:00`, date: exDay1, start: '09:00', end: '11:00', room: '树人楼南405', examCampus: '东园', homeCampus: '东园', teacher: '示例教师', seatNo: '28', ticketNo: '', sessionCode: '1201', examType: '统考安排', weekInfo: '', remark: '' },
     { id: 'demo-ex-2', kind: 'unified', term: data.examTerm, courseCode: 'DEMO102', name: '大学英语精读（期末示例）', rawTime: `${exDay2} 14:30~16:30`, date: exDay2, start: '14:30', end: '16:30', room: '诚意楼204', examCampus: '西园', homeCampus: '西园', teacher: '示例教师', seatNo: '', ticketNo: '', sessionCode: '1402', examType: '统考安排', weekInfo: '', remark: '' }
   ];
+  syncExamsToCourseTasks({ forceRestore: true });
   save();
   switchTab('week');
   toast('✨ 已载入体验课表与日程（随时可在设置清空或覆盖导入）', 2600);
@@ -4086,8 +4233,8 @@ function renderSettings() {
     </button>
     <button class="list-item" data-pref-toggle="examInGrid">
       <div class="li-main">
-        <div class="li-title">将教务「考试信息」显示在考试周课表</div>
-        <div class="li-sub">在对应考试周自动标出红色「考试」色块与考场地点</div>
+        <div class="li-title">将教务「考试信息」自动添加为主课表自建任务</div>
+        <div class="li-sub">按考试时间自动换算节次生成单周自建任务，支持标记完成、改色编辑与上滑任务面板查看</div>
       </div>
       <span class="switch ${prefs.examInGrid !== false ? 'on' : ''}"></span>
     </button>
@@ -4310,8 +4457,11 @@ document.addEventListener('click', ev => {
   if (t.id === 'btn-toggle-examgrid') {
     data.prefs = Object.assign({}, DEFAULT_PREFS, data.prefs || {});
     data.prefs.examInGrid = data.prefs.examInGrid === false;
+    const sr = syncExamsToCourseTasks({ forceRestore: data.prefs.examInGrid });
     save(); refresh();
-    toast(data.prefs.examInGrid ? '已开启：教务考试同步显示在考试周课表' : '已关闭考试周课表联动');
+    toast(data.prefs.examInGrid
+      ? `已将 ${sr.added + sr.updated} 场考试作为自建任务添加到主课表`
+      : '已从主课表移除自动生成的考试任务');
     return;
   }
 
@@ -4453,6 +4603,7 @@ document.addEventListener('click', ev => {
     const k = t.dataset.prefToggle;
     data.prefs = Object.assign({}, DEFAULT_PREFS, data.prefs || {});
     data.prefs[k] = !data.prefs[k];
+    if (k === 'examInGrid') syncExamsToCourseTasks({ forceRestore: data.prefs.examInGrid });
     save(); renderSettings();
     toast('设置已更新');
     return;
@@ -4504,6 +4655,11 @@ document.addEventListener('click', ev => {
   }
   if (t.dataset.gdel) {
     if (!confirm('删除这个安排？')) return;
+    const target = data.courses.find(c => c.id === t.dataset.gdel);
+    if (target && target.examTaskId) {
+      if (!Array.isArray(data.deletedExamTasks)) data.deletedExamTasks = [];
+      if (data.deletedExamTasks.indexOf(target.examTaskId) < 0) data.deletedExamTasks.push(target.examTaskId);
+    }
     data.courses = data.courses.filter(c => c.id !== t.dataset.gdel);
     save(); closeSheet(); refresh(); toast('已删除');
     return;
@@ -4622,6 +4778,10 @@ window.__onNotifPermResult = function (granted) {
   window.addEventListener('resize', () => { window.__syncBar(); });
   window.__syncBar();
   jsDiag('启动 绘课表 v' + APP_VERSION);
+  if (Array.isArray(data.exams) && data.exams.length && (!data.prefs || data.prefs.examInGrid !== false)) {
+    const sr = syncExamsToCourseTasks({ forceRestore: false });
+    if (sr.added > 0 || sr.removed > 0) save();
+  }
   syncWidget();
   switchTab('week');
   if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(() => {});

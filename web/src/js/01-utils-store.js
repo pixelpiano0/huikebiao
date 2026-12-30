@@ -156,6 +156,123 @@ function periodRange(start, span) {
   return { s: a.s, e: b.e, text: a.s + ' – ' + b.e };
 }
 
+/** 根据考试起止钟点（如 09:00~11:00、14:30~16:30）精确换算覆盖的课表起始节次与跨度 */
+function examTimeToPeriods(startHm, endHm) {
+  const p = data.periods || CSUFT_DEFAULT_PERIODS;
+  if (!startHm || !/^\d{1,2}:\d{2}$/.test(startHm)) return { start: 1, span: 2 };
+  const sMin = hm2min(startHm);
+  const eMin = (endHm && /^\d{1,2}:\d{2}$/.test(endHm) && hm2min(endHm) > sMin)
+    ? hm2min(endHm) : (sMin + 120);
+
+  let start = p[p.length - 1].n;
+  for (let i = 0; i < p.length; i++) {
+    if (hm2min(p[i].e) > sMin) { start = p[i].n; break; }
+  }
+  let endP = start;
+  for (let i = 0; i < p.length; i++) {
+    if (hm2min(p[i].s) < eMin) endP = Math.max(endP, p[i].n);
+  }
+  const span = Math.min(p.length - start + 1, Math.max(1, endP - start + 1));
+  return { start, span };
+}
+
+/**
+ * 将教务考试列表（data.exams）以「自建任务（custom: true）」形式同步到主课表 data.courses：
+ * - 按具体考试日期写入单周自建任务（dates: [ex.date]），同时在主课表、底部上滑「我的任务」、今天、桌面小组件中生效；
+ * - 门户刷新课表时（保留 c.custom）不会被覆盖，且支持像普通自建任务一样标记完成、改色、编辑备注或删除；
+ * - 再次同步教务时按 examTaskId 原位更新考场与排座号，不产生重复任务。
+ */
+function syncExamsToCourseTasks(opts = {}) {
+  const forceRestore = !!opts.forceRestore;
+  const enabled = !data.prefs || data.prefs.examInGrid !== false;
+  if (!enabled) {
+    const before = data.courses.length;
+    data.courses = (data.courses || []).filter(c => !c.examTaskId);
+    return { added: 0, updated: 0, removed: before - data.courses.length };
+  }
+
+  const exams = Array.isArray(data.exams) ? data.exams : [];
+  const deletedSet = new Set(Array.isArray(data.deletedExamTasks) ? data.deletedExamTasks : []);
+  if (forceRestore) {
+    deletedSet.clear();
+    data.deletedExamTasks = [];
+  }
+
+  const validIds = new Set();
+  let added = 0, updated = 0;
+
+  exams.forEach(ex => {
+    if (!ex || !ex.id || !ex.date || !/^\d{4}-\d{2}-\d{2}$/.test(ex.date)) return;
+    validIds.add(ex.id);
+    if (deletedSet.has(ex.id)) return;
+
+    const dObj = parseYmd(ex.date);
+    const day = dObj.getDay() === 0 ? 7 : dObj.getDay();
+    const { start, span } = examTimeToPeriods(ex.start, ex.end);
+    const campTxt = ex.examCampus
+      ? (/园$|区$/.test(ex.examCampus) ? ex.examCampus : (ex.examCampus + '校区')) : '';
+    const timeTxt = ex.start ? (ex.start + (ex.end ? '–' + ex.end : '')) : '';
+    const roomStr = [timeTxt, campTxt, ex.room || '考场待定', ex.seatNo ? ('座' + ex.seatNo) : '']
+      .filter(Boolean).join(' ');
+
+    const existing = (data.courses || []).find(c => c.examTaskId === ex.id);
+    if (existing) {
+      existing.day = day;
+      existing.start = start;
+      existing.span = span;
+      existing.dates = [ex.date];
+      existing.exactStart = ex.start || '';
+      existing.exactEnd = ex.end || '';
+      existing.examCampus = ex.examCampus || '';
+      existing.examRoom = ex.room || '';
+      existing.examSeat = ex.seatNo || '';
+      existing.examSession = ex.sessionCode || '';
+      existing.examTerm = ex.term || data.examTerm || '';
+      if (ex.teacher) existing.teacher = ex.teacher;
+      if (!existing.userEdited) {
+        existing.name = ex.name;
+        existing.room = roomStr;
+      }
+      updated++;
+    } else {
+      data.courses.push({
+        id: 'extk_' + ex.id,
+        examTaskId: ex.id,
+        examTerm: ex.term || data.examTerm || '',
+        name: ex.name,
+        room: roomStr,
+        teacher: ex.teacher || '',
+        day,
+        start,
+        span,
+        custom: true,
+        hue: 350,
+        dates: [ex.date],
+        doneDates: [],
+        exactStart: ex.start || '',
+        exactEnd: ex.end || '',
+        examCampus: ex.examCampus || '',
+        examRoom: ex.room || '',
+        examSeat: ex.seatNo || '',
+        examSession: ex.sessionCode || ''
+      });
+      added++;
+    }
+  });
+
+  // 清理当前学期在教务端已被撤销的旧考试任务（跨学期历史任务保留）
+  const curTerm = data.examTerm || '';
+  const beforeClean = data.courses.length;
+  data.courses = data.courses.filter(c => {
+    if (!c.examTaskId) return true;
+    if (curTerm && c.examTerm && c.examTerm !== curTerm) return true;
+    return validIds.has(c.examTaskId);
+  });
+  const removed = beforeClean - data.courses.length;
+  data.examTasksBootstrapped = true;
+  return { added, updated, removed };
+}
+
 function minutesToPeriodStart(min) {
   let best = 1, bestDiff = 1e9;
   data.periods.forEach(p => {
@@ -248,68 +365,45 @@ function toggleEventDone(id, dateStr) {
   return nowDone;
 }
 
-/** 将某一周内带具体钟点的「日程」与「教务考试」转换为周课表可渲染的虚拟块 */
+/** 将某一周内带具体钟点的「日程」转换为周课表可渲染的虚拟块（教务考试已直接作为自建任务写入 data.courses，无需重复虚拟渲染） */
 function agendaEventsForWeek(mon) {
   const showAgenda = !!(data.prefs && data.prefs.agendaInGrid);
-  const showExam = !data.prefs || data.prefs.examInGrid !== false;
-  if (!showAgenda && !showExam) return [];
+  const hasOrphanExams = (!data.prefs || data.prefs.examInGrid !== false)
+    && (data.exams || []).some(ex => ex && ex.date && !(data.courses || []).some(c => c.examTaskId === ex.id)
+      && !(Array.isArray(data.deletedExamTasks) && data.deletedExamTasks.indexOf(ex.id) >= 0));
+  if (hasOrphanExams) {
+    syncExamsToCourseTasks({ forceRestore: false });
+  }
+  if (!showAgenda) return [];
   const out = [];
   for (let i = 0; i < 7; i++) {
     const d = addDays(mon, i);
     const ds = ymd(d);
     const day = i + 1;
-    if (showAgenda) {
-      (data.events || []).forEach(ev => {
-        if (!ev.start || !/^\d{1,2}:\d{2}$/.test(ev.start)) return;
-        if (!eventOnDate(ev, d)) return;
-        const sMin = hm2min(ev.start);
-        const eMin = (ev.end && /^\d{1,2}:\d{2}$/.test(ev.end) && hm2min(ev.end) > sMin) ? hm2min(ev.end) : (sMin + 45);
-        const start = Math.min(Math.max(1, minutesToPeriodStart(sMin)), data.periods.length);
-        const endP = Math.max(start, minutesToPeriodEnd(eMin));
-        const span = Math.min(data.periods.length - start + 1, Math.max(1, endP - start + 1));
-        out.push({
-          id: 'ag:' + ev.id + ':' + ds,
-          eventId: ev.id,
-          eventDate: ds,
-          fromAgenda: true,
-          custom: true,
-          name: ev.title,
-          room: ev.note || (ev.start + (ev.end ? '–' + ev.end : '')),
-          day,
-          start,
-          span,
-          hue: 35,
-          dates: [ds],
-          doneDates: Array.isArray(ev.doneDates) ? ev.doneDates.slice() : []
-        });
+    (data.events || []).forEach(ev => {
+      if (!ev.start || !/^\d{1,2}:\d{2}$/.test(ev.start)) return;
+      if (!eventOnDate(ev, d)) return;
+      const sMin = hm2min(ev.start);
+      const eMin = (ev.end && /^\d{1,2}:\d{2}$/.test(ev.end) && hm2min(ev.end) > sMin) ? hm2min(ev.end) : (sMin + 45);
+      const start = Math.min(Math.max(1, minutesToPeriodStart(sMin)), data.periods.length);
+      const endP = Math.max(start, minutesToPeriodEnd(eMin));
+      const span = Math.min(data.periods.length - start + 1, Math.max(1, endP - start + 1));
+      out.push({
+        id: 'ag:' + ev.id + ':' + ds,
+        eventId: ev.id,
+        eventDate: ds,
+        fromAgenda: true,
+        custom: true,
+        name: ev.title,
+        room: ev.note || (ev.start + (ev.end ? '–' + ev.end : '')),
+        day,
+        start,
+        span,
+        hue: 35,
+        dates: [ds],
+        doneDates: Array.isArray(ev.doneDates) ? ev.doneDates.slice() : []
       });
-    }
-    if (showExam) {
-      (data.exams || []).forEach(ex => {
-        if (!ex || ex.date !== ds || !ex.start || !/^\d{1,2}:\d{2}$/.test(ex.start)) return;
-        const sMin = hm2min(ex.start);
-        const eMin = (ex.end && /^\d{1,2}:\d{2}$/.test(ex.end) && hm2min(ex.end) > sMin) ? hm2min(ex.end) : (sMin + 120);
-        const start = Math.min(Math.max(1, minutesToPeriodStart(sMin)), data.periods.length);
-        const endP = Math.max(start, minutesToPeriodEnd(eMin));
-        const span = Math.min(data.periods.length - start + 1, Math.max(1, endP - start + 1));
-        const locTxt = [ex.examCampus, ex.room, ex.seatNo ? ('座' + ex.seatNo) : ''].filter(Boolean).join(' ');
-        out.push({
-          id: 'ex:' + ex.id + ':' + ds,
-          examId: ex.id,
-          examDate: ds,
-          fromExam: true,
-          custom: true,
-          name: ex.name,
-          room: locTxt || (ex.start + (ex.end ? '–' + ex.end : '')),
-          day,
-          start,
-          span,
-          hue: 4,
-          dates: [ds],
-          doneDates: []
-        });
-      });
-    }
+    });
   }
   return out;
 }
@@ -339,8 +433,12 @@ function buildIcsCalendar() {
   let count = 0;
 
   const monNow = mondayOf(new Date());
+  const exportedExamIds = new Set();
   (data.courses || []).forEach(c => {
+    if (c.examTaskId) exportedExamIds.add(c.examTaskId);
     const r = periodRange(c.start, c.span);
+    const sHm = (c.exactStart && /^\d{1,2}:\d{2}$/.test(c.exactStart)) ? c.exactStart : r.s;
+    const eHm = (c.exactEnd && /^\d{1,2}:\d{2}$/.test(c.exactEnd)) ? c.exactEnd : r.e;
     let targetDates = (c.dates && c.dates.length) ? c.dates.slice() : [];
     // 对没有具体日期的每周固定任务/手动课程，生成近 16 周实例
     if (!targetDates.length) {
@@ -354,18 +452,20 @@ function buildIcsCalendar() {
       lines.push('BEGIN:VEVENT');
       lines.push('UID:' + c.id + '-' + ds + '@huikebiao.local');
       lines.push('DTSTAMP:' + stamp);
-      lines.push('DTSTART;TZID=Asia/Shanghai:' + toIcsLocalDT(ds, r.s));
-      lines.push('DTEND;TZID=Asia/Shanghai:' + toIcsLocalDT(ds, r.e));
-      lines.push('SUMMARY:' + icsEscape((c.custom ? '[任务] ' : '') + c.name));
+      lines.push('DTSTART;TZID=Asia/Shanghai:' + toIcsLocalDT(ds, sHm));
+      lines.push('DTEND;TZID=Asia/Shanghai:' + toIcsLocalDT(ds, eHm));
+      const prefix = c.examTaskId ? '[考试] ' : (c.custom ? '[任务] ' : '');
+      lines.push('SUMMARY:' + icsEscape(prefix + c.name));
       if (c.room) lines.push('LOCATION:' + icsEscape(c.room));
-      const desc = ['第 ' + c.start + '–' + (c.start + c.span - 1) + ' 节'];
+      const desc = [c.exactStart ? ('考试时间：' + sHm + '–' + eHm) : ('第 ' + c.start + '–' + (c.start + c.span - 1) + ' 节')];
       if (c.teacher) desc.push('教师：' + c.teacher);
       lines.push('DESCRIPTION:' + icsEscape(desc.join(' · ')));
-      if (remind > 0) {
+      const leadM = c.examTaskId ? Math.max(remind, 30) : remind;
+      if (leadM > 0) {
         lines.push('BEGIN:VALARM');
         lines.push('ACTION:DISPLAY');
-        lines.push('DESCRIPTION:' + icsEscape('即将开始：' + c.name));
-        lines.push('TRIGGER:-PT' + remind + 'M');
+        lines.push('DESCRIPTION:' + icsEscape((c.examTaskId ? '考试即将开始：' : '即将开始：') + c.name));
+        lines.push('TRIGGER:-PT' + leadM + 'M');
         lines.push('END:VALARM');
       }
       lines.push('END:VEVENT');
@@ -395,7 +495,7 @@ function buildIcsCalendar() {
   });
 
   (data.exams || []).forEach(ex => {
-    if (!ex || !ex.date) return;
+    if (!ex || !ex.date || exportedExamIds.has(ex.id)) return;
     count++;
     lines.push('BEGIN:VEVENT');
     lines.push('UID:exam-' + ex.id + '@huikebiao.local');

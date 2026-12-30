@@ -8,7 +8,7 @@ function courseDateRange() {
 }
 
 function maxTeachingWeek() {
-  let m = 0;
+  let m = 20; // 标准学期含第 19–20 考试周，确保结课后的期末考试周在跳周面板中始终可见
   if (data.weekMap) {
     Object.keys(data.weekMap).forEach(k => { const v = +data.weekMap[k]; if (v > m) m = v; });
   }
@@ -189,16 +189,17 @@ function buildWeekPane(offset) {
       : (c.custom && isCourseDoneOn(c, cellDate));
 
     const el = document.createElement('div');
+    const isExamTask = !!(c.fromExam || c.examTaskId);
     el.className = 'course' +
       (span <= 1 ? ' short' : '') +
       (c.custom ? ' custom' : '') +
       (c.fromAgenda ? ' from-agenda' : '') +
-      (c.fromExam ? ' from-exam' : '') +
+      (isExamTask ? ' from-exam' : '') +
       (isDone ? ' is-done' : '');
     el.style.setProperty('--h', h);
     el.style.gridColumn = c.day + 1;
     el.style.gridRow = `${startRow} / span ${span}`;
-    if (c.fromExam) el.style.zIndex = '22';
+    if (isExamTask) el.style.zIndex = '22';
     else if (c.custom || c.fromAgenda) el.style.zIndex = '20';
     const merged = c.__n > 1;
     if (merged) {
@@ -209,16 +210,16 @@ function buildWeekPane(offset) {
     const shownName = (merged && c.__isTop) ? `${c.name} 等${c.__n}个` : c.name;
     let tagHtml = '';
     if (isDone) tagHtml = '<div class="ctag done-tag">✓ 完成</div>';
-    else if (c.fromExam) tagHtml = '<div class="ctag exam-tag">考试</div>';
+    else if (isExamTask) tagHtml = '<div class="ctag exam-tag">考试</div>';
     else if (c.fromAgenda) tagHtml = '<div class="ctag agenda-tag">日程</div>';
     else if (c.custom) tagHtml = '<div class="ctag">任务</div>';
 
-    const endLabel = (c.fromExam && c.examId)
+    const endLabel = c.exactEnd || ((c.fromExam && c.examId)
       ? ((data.exams.find(x => x.id === c.examId) || {}).end || r0.e)
-      : r0.e;
+      : r0.e);
     el.innerHTML = `<div class="cbody"><div class="cname">${esc(shownName)}</div>` +
       (c.room ? `<div class="croom">${esc(c.room)}</div>` : '') +
-      (span >= 3 && !c.fromExam ? `<div class="cdur">${dur} 分钟</div>` : '') +
+      (span >= 3 && !isExamTask ? `<div class="cdur">${dur} 分钟</div>` : '') +
       tagHtml +
       `</div><div class="cend">${esc(endLabel)}</div>`;
 
@@ -409,24 +410,37 @@ function initPager() {
   });
 }
 
-/* ---------- 21 周快速跳周面板 ---------- */
+/* ---------- 21 周快速跳周面板（自动纳入含考试任务的周次并标注「考试」） ---------- */
+function weekHasExam(off) {
+  const mon = weekStartFor(off);
+  const a = ymd(mon), b = ymd(addDays(mon, 6));
+  const inCourses = (data.courses || []).some(c => c.examTaskId && courseInWeek(c, a, b));
+  if (inCourses) return true;
+  return (data.exams || []).some(ex => ex && ex.date && ex.date >= a && ex.date <= b);
+}
+
 function openWeekPicker() {
   const cur = state.weekOffset;
-  const items = [cur];
-  for (let i = 1; i <= 10; i++) {
-    if (teachingWeekOf(cur - i) !== null) items.push(cur - i);
-    if (teachingWeekOf(cur + i) !== null) items.push(cur + i);
+  const set = new Set([cur]);
+  for (let i = 1; i <= 12; i++) {
+    if (teachingWeekOf(cur - i) !== null || weekHasExam(cur - i)) set.add(cur - i);
+    if (teachingWeekOf(cur + i) !== null || weekHasExam(cur + i)) set.add(cur + i);
   }
+  const items = Array.from(set);
   if (!items.length) { toast('这一周没有对应的教学周'); return; }
   items.sort((a, b) => a - b);
   const cells = items.map(off => {
     const mon = weekStartFor(off);
     const tw = teachingWeekOf(off);
+    const hasEx = weekHasExam(off);
     const cls = 'wk' + (off === cur ? ' on' : '') + (off === 0 ? ' now' : '');
     const sub = tw ? `第${tw}周` : (off === 0 ? '本周' : `${off > 0 ? '+' : ''}${off}周`);
+    const topTag = off === 0
+      ? '<i class="nowtag">本周</i>'
+      : (hasEx ? '<i class="nowtag" style="color:var(--danger);opacity:.85">考试</i>' : '');
     return `<button class="${cls}" data-week="${off}">
       <b>${mon.getMonth() + 1}/${mon.getDate()}</b><span>${sub}</span>
-      ${off === 0 ? '<i class="nowtag">本周</i>' : ''}</button>`;
+      ${topTag}</button>`;
   }).join('');
   openSheet(`<h3>跳到哪一周</h3>
     <div class="wkgrid">${cells}</div>
@@ -495,13 +509,14 @@ function renderTaskSheet() {
     const rs = rowOf[c.start], re = rowOf[last];
     if (!rs || !re) return;
     const r0 = periodRange(c.start, c.span);
+    const timeTxt = (c.exactStart && c.exactEnd) ? `${c.exactStart}–${c.exactEnd}` : `${r0.s}–${r0.e}`;
     const ds = ymd(addDays(mon, (c.day || 1) - 1));
     const done = isCourseDoneOn(c, ds);
     parts.push(`<div class="minib${done ? ' is-done' : ''}" data-tdetail="${c.id}" data-tdate="${ds}"
       style="--h:${courseHue(c)};grid-column:${c.day + 1};grid-row:${rs}/span ${re - rs + 1}">
-      <div class="mb-n">${done ? '✓ ' : ''}${esc(c.name)}</div>
-      <div class="mb-t">${r0.s}–${r0.e}</div>
-      ${c.room ? `<div class="mb-r">${esc(c.room)}</div>` : ''}
+      <div class="mb-n">${done ? '✓ ' : (c.examTaskId ? '[考] ' : '')}${esc(c.name)}</div>
+      <div class="mb-t">${esc(timeTxt)}</div>
+      ${c.room ? `<div class="mb-r">${esc(c.examRoom || c.room)}</div>` : ''}
     </div>`);
   });
   parts.push('</div>');

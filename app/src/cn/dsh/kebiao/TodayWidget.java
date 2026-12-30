@@ -521,11 +521,20 @@ public class TodayWidget extends AppWidgetProvider {
         }
 
         if (examInGrid && exams != null && periods.length() > 0) {
+            java.util.HashSet<String> courseExamIds = new java.util.HashSet<String>();
+            for (int ci = 0; ci < courses.length(); ci++) {
+                JSONObject co = courses.optJSONObject(ci);
+                if (co != null) {
+                    String eid = co.optString("examTaskId", "");
+                    if (eid.length() > 0) courseExamIds.add(eid);
+                }
+            }
             for (int dIdx = 0; dIdx < 7; dIdx++) {
                 String ds = ymd(addDays(mon, dIdx));
                 for (int j = 0; j < exams.length(); j++) {
                     JSONObject ex = exams.optJSONObject(j);
                     if (ex == null || !ds.equals(ex.optString("date", ""))) continue;
+                    if (courseExamIds.contains(ex.optString("id", ""))) continue;
                     String st = ex.optString("start", "");
                     if (st.length() < 4 || st.indexOf(':') < 0) continue;
                     int sMin = mins(st);
