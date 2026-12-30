@@ -79,7 +79,7 @@ function renderToday() {
     .sort((a, b) => (a.start || '').localeCompare(b.start || ''));
   const upcomingExams = (data.exams || [])
     .map(ex => ({ ex, st: examStatusInfo(ex) }))
-    .filter(x => !x.st.finished && x.ex.date && x.ex.date > ds && x.st.daysLeft <= 14)
+    .filter(x => !x.st.finished && x.ex.date && x.ex.date > ds && x.st.daysLeft <= 60)
     .sort((a, b) => a.ex.date.localeCompare(b.ex.date) || (a.ex.start || '').localeCompare(b.ex.start || ''));
 
   const nx = nextClassInfo();
@@ -177,7 +177,7 @@ function renderToday() {
 
   if (upcomingExams.length) {
     html += `<div class="section-label" style="display:flex;justify-content:space-between;align-items:center">
-      <span>近期考试预告（14天内）</span>
+      <span>近期考试预告（近60天）</span>
       <button style="color:var(--accent);font-size:12px;font-weight:500" id="today-go-exams">全部考试 ›</button>
     </div>
     <div class="card">` + upcomingExams.slice(0, 3).map(({ ex, st }) => {
