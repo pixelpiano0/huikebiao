@@ -83,7 +83,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* ---------- week grid ---------- */
 #weekStage{position:relative;overflow-x:clip;touch-action:pan-y}
 #weekTrack{display:flex;width:300%;transform:translateX(-33.3333%);will-change:transform}
-.weekpane{flex:0 0 33.3333%;width:33.3333%;will-change:transform}
+.weekpane{flex:0 0 33.3333%;width:33.3333%;will-change:transform;background:var(--bg)}
 .weekhead{display:flex;gap:2px;padding:8px 8px 4px;background:var(--bg)}
 .wh-spacer{width:30px;flex:0 0 30px}
 .wh-day{flex:1;text-align:center;padding:3px 0 4px;border-radius:9px;line-height:1.15}
@@ -106,45 +106,79 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   border-top:1px dashed var(--line);border-bottom:1px dashed var(--line);opacity:.85;
 }
 .gaprow span{padding-left:36px;letter-spacing:1px}
-.cdur{font-size:8px;color:var(--sub);opacity:.85;margin-top:2px}
-.cend{font-size:8px;line-height:1.1;color:var(--sub);opacity:.9;margin-top:auto;text-align:right;letter-spacing:.2px}
+.cdur{font-size:8px;color:var(--sub);opacity:.85;margin-top:1px}
+.ctags{display:flex;flex-wrap:wrap;gap:2.5px;margin-top:2px}
+.cfoot{display:flex;align-items:center;gap:2px;margin-top:auto;min-width:0;padding-top:1px}
+.cend{font-size:8px;line-height:1.1;color:var(--sub);opacity:.9;margin-top:auto;margin-left:auto;text-align:right;letter-spacing:.1px;white-space:nowrap}
+.cfoot .cend{margin-top:0}
 
-.course{
-  position:relative;
-  border-radius:9px;padding:4px 5px;overflow:hidden;border-left:3px solid hsl(var(--h) 62% 52%);
+.course-bg{
+  position:relative;z-index:2;pointer-events:none;
+  border-radius:9px;border-left:3px solid hsl(var(--h) 62% 52%);
   background:hsl(var(--h) 62% 55% / .25);
   mix-blend-mode:multiply;
+  min-width:0;
+  transition:transform .12s ease,opacity .15s ease;
+}
+html.dark .course-bg{background:hsl(var(--h) 68% 54% / .28);mix-blend-mode:screen}
+.course-bg.custom{border-left-style:dashed;background:hsl(var(--h) 62% 55% / .23)}
+html.dark .course-bg.custom{background:hsl(var(--h) 68% 54% / .25)}
+.course-bg.from-agenda{border-left-style:dotted;background:hsl(var(--h) 72% 52% / .21)}
+html.dark .course-bg.from-agenda{background:hsl(var(--h) 70% 52% / .24)}
+.course-bg.from-exam{border-left-style:solid;border-left-width:3.5px;background:hsl(var(--h) 78% 54% / .24)}
+html.dark .course-bg.from-exam{background:hsl(var(--h) 78% 56% / .28)}
+.course-bg.is-done{opacity:.5;filter:saturate(.55)}
+
+.course-fg{
+  position:relative;z-index:24;pointer-events:none;
+  padding:3.5px 4.5px 3.5px 6.5px;overflow:hidden;
   display:flex;flex-direction:column;gap:1px;min-width:0;
   transition:transform .12s ease,opacity .15s ease;
 }
-html.dark .course{background:hsl(var(--h) 70% 70% / .28);mix-blend-mode:normal}
-.course:active{transform:scale(.96)}
-.course.custom{border-left-style:dashed;background:hsl(var(--h) 62% 55% / .23)}
-html.dark .course.custom{background:hsl(var(--h) 70% 70% / .26)}
-.course.from-agenda{border-left-style:dotted;background:hsl(var(--h) 72% 52% / .21)}
-html.dark .course.from-agenda{background:hsl(var(--h) 70% 65% / .24)}
-.course.is-done{opacity:.52;filter:saturate(.55)}
-.course.is-done .cname{text-decoration:line-through}
+.course-fg.is-done{opacity:.58}
+.course-fg.is-done .cname{text-decoration:line-through}
+.course-fg.split-sub{border-top:1px dashed rgba(120,128,142,.38);padding-top:3px}
+html.dark .course-fg.split-sub{border-top-color:rgba(200,210,225,.28)}
+.course-bg.pressing,.course-fg.pressing{transform:scale(.965)}
 
-.cbody{display:flex;flex-direction:column;gap:1px;min-width:0}
-.course.alt{justify-content:flex-end}
-.course.stacked .cend{display:none}
-.course.stacked .cname{font-size:9.5px;line-height:1.2;-webkit-line-clamp:4}
-.course.mute .cbody,.course.mute .cend{display:none}
+.course-hit{
+  position:relative;z-index:26;
+  border-radius:9px;background:transparent;cursor:pointer;min-width:0;
+}
+
+.cbody{display:flex;flex-direction:column;gap:1px;min-width:0;flex:0 0 auto}
+.csdot{
+  display:inline-block;width:5px;height:5px;border-radius:50%;
+  background:hsl(var(--h) 66% 50%);vertical-align:middle;margin-right:2.5px;margin-bottom:1px;
+}
 
 .ctag{
-  font-size:8px;color:var(--sub);border:1px dashed var(--sub);border-radius:4px;
-  padding:0 3px;align-self:flex-start;opacity:.85;line-height:1.25;margin-top:1px;white-space:nowrap;
+  font-size:7.8px;color:var(--sub);border:1px dashed var(--sub);border-radius:4px;
+  padding:0 3px;opacity:.9;line-height:1.22;white-space:nowrap;flex:0 0 auto;
 }
 .ctag.done-tag{border-style:solid;border-color:var(--ok);color:var(--ok)}
 .ctag.agenda-tag{border-style:dotted}
 .ctag.exam-tag{border-style:solid;border-color:var(--danger);color:var(--danger);font-weight:600}
-.course.from-exam{border-left-style:solid;border-left-width:3.5px;background:hsl(var(--h) 78% 54% / .24)}
-html.dark .course.from-exam{background:hsl(var(--h) 78% 64% / .28)}
+.cmore{
+  font-size:7.5px;font-weight:700;line-height:1.22;padding:0 3.5px;border-radius:4px;
+  background:rgba(20,23,28,.12);color:var(--text);white-space:nowrap;flex:0 0 auto;
+}
+html.dark .cmore{background:rgba(255,255,255,.16)}
 
 .cname{font-size:10.5px;font-weight:600;line-height:1.2;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;word-break:break-all}
-.croom{font-size:8px;line-height:1.15;color:var(--sub);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.course.short .cname{-webkit-line-clamp:2;font-size:10px}
+.croom{font-size:8px;line-height:1.18;color:var(--sub);overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.course-fg.short{padding:2.5px 4px 2px 6px;gap:0}
+.course-fg.short .cbody{gap:.5px}
+.course-fg.short .cname{-webkit-line-clamp:2;font-size:9.5px;line-height:1.14}
+.course-fg.short .croom{-webkit-line-clamp:1;font-size:7.6px;line-height:1.18;word-break:break-all}
+.course-fg.short .cfoot{padding-top:0}
+.course-fg.short .ctag{font-size:7px;padding:0 2px;line-height:1.16}
+.course-fg.short .cmore{font-size:7px;padding:0 2.5px;line-height:1.16}
+.course-fg.short .cend{font-size:7.4px;letter-spacing:-.2px}
+.course-fg.tiny{padding:2px 3.5px 1.5px 5.5px;gap:0;justify-content:center}
+.course-fg.tiny .cname{-webkit-line-clamp:1;font-size:9px;line-height:1.12}
+.course-fg.tiny .croom{display:none}
+.course-fg.tiny .cfoot{margin-top:1px}
 
 .pgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .pchip{
@@ -210,6 +244,7 @@ html.dark .course.from-exam{background:hsl(var(--h) 78% 64% / .28)}
 .status-tag.ok{background:rgba(22,163,74,.14);color:var(--ok)}
 .status-tag.warn{background:rgba(217,119,6,.15);color:var(--warn)}
 .status-tag.err{background:rgba(229,72,77,.14);color:var(--danger)}
+.status-tag.locked{background:var(--field);color:var(--sub);border:1px solid var(--line);font-weight:500}
 .ck-err-link{
   display:inline-flex;align-items:center;gap:4px;margin-top:6px;
   font-size:12px;font-weight:600;padding:4px 10px;border-radius:12px;
@@ -237,15 +272,17 @@ html.dark .course.from-exam{background:hsl(var(--h) 78% 64% / .28)}
 }
 .ck-m-title{font-size:16.5px;font-weight:700;line-height:1.25}
 .ck-m-time{font-size:11px;color:var(--sub);margin-top:2px}
-.ck-m-box{background:var(--field);border:1px solid var(--line);border-radius:12px;padding:11px 12px;margin-bottom:10px}
+.ck-m-box{background:var(--field);border:1px solid var(--line);border-radius:12px;padding:12px 13px;margin-bottom:8px}
 .ck-m-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:8px;margin-bottom:8px;border-bottom:1px dashed var(--line)}
-.ck-m-label{font-size:12px;color:var(--sub)}
+.ck-m-label{font-size:11.5px;font-weight:600;color:var(--sub)}
 .ck-m-code{
   font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   font-size:12.5px;font-weight:700;padding:2px 9px;border-radius:7px;
   background:rgba(229,72,77,.14);color:var(--danger);
 }
-.ck-m-msg{font-size:14px;font-weight:600;line-height:1.5;word-break:break-word;margin-top:4px}
+.ck-m-msg{font-size:13.5px;font-weight:600;line-height:1.55;word-break:break-word;margin-top:4px}
+.ck-m-how{font-size:13px;line-height:1.58;color:var(--text);opacity:.9;word-break:break-word;margin-top:4px}
+.ck-m-raw{font-size:11px;color:var(--sub);opacity:.8;line-height:1.45;margin:2px 2px 4px}
 .ck-m-note{font-size:12px;color:var(--sub);line-height:1.55;margin-bottom:14px}
 
 .rowitem{display:flex;gap:11px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line)}
@@ -260,6 +297,7 @@ html.dark .course.from-exam{background:hsl(var(--h) 78% 64% / .28)}
 .badge{display:inline-block;font-size:10px;padding:1px 7px;border-radius:9px;background:hsl(var(--h) 62% 52% / .16);color:hsl(var(--h) 62% 40%);margin-top:4px;margin-right:4px}
 html.dark .badge{color:hsl(var(--h) 70% 72%);background:hsl(var(--h) 62% 52% / .24)}
 .barwrap{width:3px;border-radius:2px;background:hsl(var(--h) 62% 52%);align-self:stretch;flex:0 0 3px;margin-top:1px}
+.barwrap.agenda-bar{width:0;flex:0 0 0;background:none;border-left:3px dotted hsl(35 65% 50%)}
 
 /* check button */
 .checkbtn{
@@ -272,12 +310,10 @@ html.dark .badge{color:hsl(var(--h) 70% 72%);background:hsl(var(--h) 62% 52% / .
 /* events & exams */
 .exam-card{
   background:var(--card);border:1px solid var(--line);border-radius:14px;
-  padding:12px 14px;margin-bottom:10px;border-left:3.5px solid var(--accent);
+  padding:12px 14px;margin-bottom:10px;border-left:3.5px solid hsl(4 62% 52%);
   cursor:pointer;transition:transform .12s ease;
 }
 .exam-card:active{transform:scale(.985)}
-.exam-card.urgent{border-left-color:var(--danger)}
-.exam-card.soon{border-left-color:var(--warn)}
 .exam-card.past{border-left-color:var(--line);opacity:.68}
 .exam-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
 .exam-title{font-size:15px;font-weight:700;line-height:1.3;word-break:break-all}
@@ -301,14 +337,20 @@ html.dark .exam-campus.west{background:rgba(139,92,246,.24);color:#c4b5fd;border
 .exam-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
 .exam-kv{font-size:11px;color:var(--sub);background:var(--field);padding:2px 8px;border-radius:6px}
 .exam-kv b{color:var(--text);font-weight:600}
-.exam-term-sel{
-  height:30px;border-radius:8px;border:1px solid var(--line);background:var(--field);
-  color:var(--text);font-size:12.5px;font-weight:600;padding:0 8px;outline:none;
-}
 
 .ev{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .ev:last-child{border-bottom:0}
 .ev.is-done .ev-title{text-decoration:line-through;opacity:.6}
+.agenda-card{
+  display:flex;gap:10px;align-items:center;
+  background:var(--card);border:1px solid var(--line);border-radius:14px;
+  padding:11px 14px;margin-bottom:10px;
+  border-left:3.5px dotted hsl(35 65% 50%);
+  transition:opacity .15s ease;
+}
+html.dark .agenda-card{border-left-color:hsl(35 70% 54%)}
+.agenda-card.is-done{border-left-color:var(--line);opacity:.68}
+.agenda-card.is-done .ev-title{text-decoration:line-through;opacity:.75}
 .ev-body{flex:1;min-width:0}
 .ev-title{font-size:14px;font-weight:600;word-break:break-all}
 .ev-meta{font-size:12px;color:var(--sub);margin-top:2px;word-break:break-all}
@@ -328,14 +370,37 @@ button.list-item:active{background:var(--field)}
 
 .switch{
   position:relative;width:44px;height:26px;border-radius:13px;background:var(--line);
-  flex:0 0 44px;transition:background .18s ease;
+  flex:0 0 44px;transition:background .18s ease,opacity .18s ease;
 }
 .switch::after{
   content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:10px;
-  background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.22);transition:transform .18s ease;
+  background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.22);transition:transform .18s ease,background .18s ease;
 }
 .switch.on{background:var(--accent)}
 .switch.on::after{transform:translateX(18px)}
+.switch.locked{background:#c5cbd4;opacity:.65}
+html.dark .switch.locked{background:#353d4a;opacity:.68}
+.switch.locked::after{transform:translateX(9px);background:#eef1f5;box-shadow:none}
+html.dark .switch.locked::after{background:#8b95a5}
+
+/* checkin master switch & collapsible drawer */
+.ck-master-row.is-locked .li-title span:first-child{color:var(--sub)}
+.ck-master-row.is-locked:active{background:transparent}
+.ck-drawer-handle{
+  width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:10px 14px;background:var(--field);color:var(--sub);
+  font-size:12.5px;font-weight:500;border-top:1px solid var(--line);
+}
+.list-item + .ck-drawer-handle{border-top:0}
+.ck-drawer-handle.open{border-bottom:1px solid var(--line)}
+.ck-drawer-handle:active{opacity:.82}
+.ck-caret{font-style:normal;font-size:12px;opacity:.8}
+.ck-drawer-body{background:var(--card)}
+.ck-sub-item{padding-left:18px}
+.ck-drawer-sep{
+  padding:7px 14px 6px 18px;font-size:11px;font-weight:600;color:var(--sub);
+  background:var(--field);border-bottom:1px solid var(--line);
+}
 
 .btn{height:40px;border-radius:12px;background:var(--field);font-size:14px;font-weight:500;display:flex;align-items:center;justify-content:center;gap:6px;width:100%}
 .btn.primary{background:var(--accent);color:#fff}
@@ -391,6 +456,66 @@ button.list-item:active{background:var(--field)}
 .field-row{display:flex;gap:10px}
 .field-row .field{flex:1;min-width:0}
 .sheet-actions{display:flex;gap:10px;margin-top:14px}
+
+/* half-screen 2/3 + 1/3 new course vs new event chooser */
+.nc-chooser{
+  height:45vh;min-height:268px;max-height:344px;
+  display:flex;flex-direction:column;gap:11px;padding-top:2px;
+}
+.nc-top{
+  flex:2;min-height:0;
+  display:grid;grid-template-columns:1fr 1fr;gap:11px;
+}
+.nc-card{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+  border-radius:16px;padding:12px 10px;text-align:center;
+  background:var(--field);border:1.5px solid var(--line);
+  transition:transform .12s ease,background .15s ease,border-color .15s ease;
+}
+.nc-card:active{transform:scale(.975)}
+.nc-card.nc-course{
+  background:hsl(220 90% 56% / .08);
+  border-color:hsl(220 85% 56% / .32);
+}
+html.dark .nc-card.nc-course{
+  background:hsl(220 85% 60% / .14);
+  border-color:hsl(220 85% 62% / .38);
+}
+.nc-card.nc-event{
+  background:hsl(35 80% 52% / .09);
+  border-color:hsl(35 72% 50% / .36);
+}
+html.dark .nc-card.nc-event{
+  background:hsl(35 78% 54% / .14);
+  border-color:hsl(35 74% 56% / .4);
+}
+.nc-icon{
+  width:46px;height:46px;border-radius:14px;
+  display:grid;place-items:center;margin-bottom:2px;
+}
+.nc-course .nc-icon{background:hsl(220 90% 56% / .15);color:var(--accent)}
+.nc-event .nc-icon{background:hsl(35 80% 50% / .18);color:hsl(32 82% 43%)}
+html.dark .nc-event .nc-icon{color:hsl(36 86% 64%)}
+.nc-icon svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.nc-title{font-size:16px;font-weight:700;color:var(--text);line-height:1.25}
+.nc-sub{font-size:11.5px;color:var(--sub);line-height:1.3}
+.nc-bottom{
+  flex:1;min-height:0;
+  background:var(--field);border:1px solid var(--line);border-radius:14px;
+  padding:8px 12px;display:flex;flex-direction:column;justify-content:center;gap:5px;
+}
+.nc-exp-row{
+  display:flex;align-items:baseline;gap:7px;
+  font-size:11.5px;line-height:1.45;color:var(--sub);
+}
+.nc-exp-row span{flex:1;min-width:0}
+.nc-exp-row span b{color:var(--text);font-weight:600}
+.nc-tag-c,.nc-tag-e{
+  flex:0 0 auto;font-size:11px;font-weight:700;padding:1px 6px;border-radius:5px;
+}
+.nc-tag-c{background:hsl(220 90% 56% / .14);color:var(--accent)}
+.nc-tag-e{background:hsl(35 80% 50% / .16);color:hsl(32 82% 42%)}
+html.dark .nc-tag-e{color:hsl(36 86% 66%)}
 .kg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .kv{background:var(--field);border-radius:10px;padding:8px 10px}
 .kv .k{font-size:10.5px;color:var(--sub)}
@@ -426,17 +551,100 @@ button.list-item:active{background:var(--field)}
   grid-column:1/-1;font-size:7px;color:var(--sub);line-height:1;text-align:center;
   border-top:1px dashed var(--line);border-bottom:1px dashed var(--line);opacity:.8;
 }
-.minib{
-  position:relative;z-index:1;
-  border-radius:5px;border-left:2px solid hsl(var(--h) 62% 52%);
-  background:hsl(var(--h) 62% 55% / .45);overflow:hidden;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:2px 1px;
+.ts-allday{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+.ts-ad-item{
+  display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:9px;
+  background:var(--field);border:1px solid var(--line);border-left:3px dotted hsl(35 68% 50%);
+  font-size:12px;cursor:pointer;
 }
-.minib.is-done{opacity:.52}
-.minib.is-done .mb-n{text-decoration:line-through}
+.ts-ad-item:active{opacity:.82}
+.ts-ad-item.is-done{opacity:.55;border-left-color:var(--line)}
+.ts-ad-item.is-done .ts-ad-title{text-decoration:line-through}
+.ts-ad-day{flex:0 0 auto;font-size:11px;color:var(--sub)}
+.ts-ad-title{font-weight:600;color:var(--text);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ts-ad-note{margin-left:auto;font-size:11px;color:var(--sub);max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.minib{
+  position:relative;z-index:1;pointer-events:none;
+  border-radius:5px;border-left:2px dashed hsl(var(--h) 62% 52%);
+  background:hsl(var(--h) 62% 55% / .32);mix-blend-mode:multiply;min-width:0;
+}
+html.dark .minib{background:hsl(var(--h) 68% 54% / .34);mix-blend-mode:screen}
+.minib.from-agenda{border-left-style:dotted;border-left-width:2.3px;background:hsl(var(--h) 72% 52% / .29)}
+html.dark .minib.from-agenda{background:hsl(var(--h) 70% 52% / .32)}
+.minib.from-exam{border-left-style:solid;border-left-width:2.5px;background:hsl(var(--h) 78% 54% / .33)}
+html.dark .minib.from-exam{background:hsl(var(--h) 78% 56% / .36)}
+.minib.is-done{opacity:.48;filter:saturate(.55)}
+.minib-fg{
+  position:relative;z-index:2;pointer-events:none;overflow:hidden;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:1.5px 1.5px 1.5px 3px;min-width:0;
+}
+.minib-fg.is-done{opacity:.56}
+.minib-fg.is-done .mb-n{text-decoration:line-through}
+.minib-fg.split-sub{border-top:1px dashed rgba(120,128,142,.38)}
+.minib-hit{position:relative;z-index:3;border-radius:5px;background:transparent;cursor:pointer;min-width:0}
 .mb-n{font-size:8.5px;font-weight:600;line-height:1.15;text-align:center;word-break:break-all;opacity:.95}
-.mb-t{font-size:7px;line-height:1.1;text-align:center;color:var(--text);opacity:.7}
-.mb-r{font-size:7px;line-height:1.1;text-align:center;color:var(--text);opacity:.6;word-break:break-all}
+.mb-t{font-size:7px;line-height:1.1;text-align:center;color:var(--text);opacity:.72}
+.mb-r{font-size:7px;line-height:1.1;text-align:center;color:var(--text);opacity:.62;word-break:break-all}
+
+/* startup unified login prompt & settings top big login button */
+.startup-mask{
+  position:fixed;inset:0;z-index:95;background:rgba(10,14,22,.54);backdrop-filter:blur(6px);
+  display:flex;align-items:center;justify-content:center;padding:22px;
+  opacity:0;pointer-events:none;transition:opacity .2s ease;
+}
+.startup-mask.show{opacity:1;pointer-events:auto}
+.startup-card{
+  width:100%;max-width:344px;background:var(--sheet);color:var(--text);
+  border-radius:22px;padding:24px 20px 18px;border:1px solid var(--line);
+  box-shadow:0 20px 48px rgba(0,0,0,.28);text-align:center;
+  transform:translateY(10px) scale(.96);transition:transform .22s cubic-bezier(.22,.8,.3,1);
+}
+.startup-mask.show .startup-card{transform:translateY(0) scale(1)}
+.startup-badge{
+  width:54px;height:54px;border-radius:17px;margin:0 auto 14px;
+  background:linear-gradient(135deg,hsl(220 90% 56%),hsl(245 82% 61%));color:#fff;
+  display:grid;place-items:center;box-shadow:0 8px 20px rgba(47,107,255,.28);
+}
+.startup-badge svg{width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.startup-title{font-size:19px;font-weight:700;line-height:1.3}
+.startup-desc{font-size:13px;color:var(--sub);line-height:1.65;margin-top:8px}
+.startup-note{
+  font-size:11.5px;color:var(--sub);background:var(--field);border-radius:10px;
+  padding:8px 10px;margin:14px 0 16px;line-height:1.5;
+}
+.startup-btn-primary{
+  width:100%;height:46px;border-radius:13px;
+  background:linear-gradient(135deg,hsl(220 90% 56%),hsl(245 82% 60%));
+  color:#fff;font-size:15px;font-weight:700;letter-spacing:.3px;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 6px 18px rgba(47,107,255,.25);transition:transform .12s,opacity .15s;
+}
+.startup-btn-primary:active{transform:scale(.98);opacity:.9}
+.startup-btn-skip{
+  width:100%;height:40px;border-radius:11px;margin-top:8px;
+  color:var(--sub);font-size:13px;font-weight:500;
+  display:flex;align-items:center;justify-content:center;
+}
+.startup-btn-skip:active{background:var(--field)}
+
+.settings-login-bigbtn{
+  width:100%;display:flex;align-items:center;gap:13px;text-align:left;
+  background:linear-gradient(135deg,hsl(220 90% 56%),hsl(245 80% 60%));
+  color:#fff;border-radius:16px;padding:16px 16px;margin:2px 0 14px;
+  box-shadow:0 8px 22px rgba(47,107,255,.22);
+  transition:transform .12s ease,opacity .15s ease;
+}
+.settings-login-bigbtn:active{transform:scale(.985);opacity:.92}
+.slb-icon{
+  width:44px;height:44px;border-radius:13px;flex:0 0 44px;
+  background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.28);
+  display:grid;place-items:center;
+}
+.slb-icon svg{width:23px;height:23px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.slb-body{flex:1;min-width:0}
+.slb-title{font-size:16.5px;font-weight:700;line-height:1.25;letter-spacing:.2px}
+.slb-sub{font-size:12px;opacity:.9;margin-top:4px;line-height:1.4}
+.slb-arrow{font-size:20px;font-weight:600;opacity:.85;flex:0 0 auto;padding-left:4px}
 
 /* toast */
 #toast{
@@ -459,7 +667,7 @@ button.list-item:active{background:var(--field)}
     </div>
     <div class="appbar-actions">
       <button class="appbar-btn hidden" id="btnThisWeek">本周</button>
-      <button class="appbar-btn hidden" id="btnImportTop" style="color:var(--accent);border-color:var(--accent)">导入/刷新</button>
+      <button class="appbar-btn hidden" id="btnImportTop" style="color:var(--accent);border-color:var(--accent)">刷新</button>
       <button class="appbar-btn hidden" id="btnCheckinLog">运行日志</button>
       <button class="appbar-btn" id="btnNewTask">新建</button>
     </div>
@@ -523,11 +731,23 @@ button.list-item:active{background:var(--field)}
 <div id="ckErrMask" class="ck-modal-mask">
   <div id="ckErrModal" class="ck-modal" role="alertdialog" aria-modal="true"></div>
 </div>
+<div id="startupLoginMask" class="startup-mask">
+  <div id="startupLoginCard" class="startup-card" role="dialog" aria-modal="true">
+    <div class="startup-badge">
+      <svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.6-3 8.4-7 9.5-4-1.1-7-4.9-7-9.5V6l7-3z"/><path d="M9 12.2l2.1 2.1 4-4.2"/></svg>
+    </div>
+    <div class="startup-title">登录学校统一身份认证</div>
+    <div class="startup-desc">登录一次即可自动导入本学期课表、同步教务考试安排，并绑定平安打卡账号（可在「平安打卡」页一键开启每晚自动打卡）。</div>
+    <div class="startup-note">所有数据仅保存在手机本地 · 之后也可在「设置」最顶端随时登录</div>
+    <button type="button" class="startup-btn-primary" id="btn-startup-login">立即登录</button>
+    <button type="button" class="startup-btn-skip" id="btn-startup-skip">暂不登录，直接进入</button>
+  </div>
+</div>
 <div id="toast"></div>
 
 <script>
 /* ================= 01. 基础工具与状态存储 ================= */
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const pad = n => String(n).padStart(2, '0');
@@ -549,15 +769,15 @@ const CSUFT_DEFAULT_PERIODS = [
   { n: 3, s: '10:00', e: '10:45' }, { n: 4, s: '10:55', e: '11:40' },
   { n: 5, s: '14:00', e: '14:45' }, { n: 6, s: '14:55', e: '15:40' },
   { n: 7, s: '16:00', e: '16:45' }, { n: 8, s: '16:55', e: '17:40' },
-  { n: 9, s: '19:00', e: '19:45' }, { n: 10, s: '19:55', e: '20:40' }
+  { n: 9, s: '19:00', e: '19:45' }, { n: 10, s: '19:55', e: '20:40' },
+  { n: 11, s: '20:50', e: '21:35' }, { n: 12, s: '21:45', e: '22:30' }
 ];
 const DEFAULT_PREFS = {
   reminderMins: 0,          // 0=关闭, 10/15/20/30=课前提前分钟数
-  reminderCustom: true,     // 自建任务是否也提醒
-  agendaInGrid: true,       // 带具体时间的「日程」映射显示在周课表
-  examInGrid: true,         // 教务「考试信息」自动映射显示在考试周课表
-  silentRefresh: true,      // 优先静默同步门户并对比调课差异
-  autoSyncPeriods: true,    // 导入门户时自动校准节次作息时间
+  reminderCustom: true,     // 考试与自建任务是否也提醒
+  agendaInGrid: true,       // 带具体时间的「日程」映射显示在周课表（常开）
+  examInGrid: true,         // 教务「考试信息」自动映射显示在周课表（常开）
+  autoSyncPeriods: true,    // 同步课表时自动更新每节课上下课时间（常开）
   widgetTheme: 'light',     // 'light' | 'dark' | 'follow'
   widgetAlpha: 100          // 100 | 85 | 70 | 55
 };
@@ -607,7 +827,7 @@ function load() {
     d.examTerm = d.examTerm || '';
     d.examTerms = Array.isArray(d.examTerms) ? d.examTerms : [];
     d.examUpdatedAt = d.examUpdatedAt || '';
-    d.prefs = Object.assign({}, DEFAULT_PREFS, d.prefs || {});
+    d.prefs = Object.assign({}, DEFAULT_PREFS, d.prefs || {}, { agendaInGrid: true, examInGrid: true, autoSyncPeriods: true });
     return d;
   } catch (e) { return clone(DEFAULT_DATA); }
 }
@@ -618,13 +838,14 @@ const state = {
   weekOffset: 0,
   theme: localStorage.getItem('tt-theme') || 'light',
   syncing: false,
-  examSyncing: false
+  examSyncing: false,
+  courseMgrOpen: false
 };
 const uid = () => 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 function save() {
   data.updatedAt = new Date().toISOString();
-  data.prefs = Object.assign({}, DEFAULT_PREFS, data.prefs || {});
+  data.prefs = Object.assign({}, DEFAULT_PREFS, data.prefs || {}, { agendaInGrid: true, examInGrid: true, autoSyncPeriods: true });
   try { localStorage.setItem(LS_KEY, JSON.stringify(data)); } catch (e) { toast('保存失败：存储空间不足'); }
   syncWidget();
 }
@@ -712,13 +933,6 @@ function examTimeToPeriods(startHm, endHm) {
  */
 function syncExamsToCourseTasks(opts = {}) {
   const forceRestore = !!opts.forceRestore;
-  const enabled = !data.prefs || data.prefs.examInGrid !== false;
-  if (!enabled) {
-    const before = data.courses.length;
-    data.courses = (data.courses || []).filter(c => !c.examTaskId);
-    return { added: 0, updated: 0, removed: before - data.courses.length };
-  }
-
   const exams = Array.isArray(data.exams) ? data.exams : [];
   const deletedSet = new Set(Array.isArray(data.deletedExamTasks) ? data.deletedExamTasks : []);
   if (forceRestore) {
@@ -802,17 +1016,19 @@ function syncExamsToCourseTasks(opts = {}) {
 }
 
 function minutesToPeriodStart(min) {
-  let best = 1, bestDiff = 1e9;
-  data.periods.forEach(p => {
-    const diff = Math.abs(hm2min(p.s) - min);
-    if (diff < bestDiff) { bestDiff = diff; best = p.n; }
-  });
-  return best;
+  const p = data.periods || CSUFT_DEFAULT_PERIODS;
+  for (let i = 0; i < p.length; i++) {
+    if (hm2min(p[i].e) > min) return p[i].n;
+  }
+  return p[p.length - 1].n;
 }
 
 function minutesToPeriodEnd(min) {
-  let best = 1;
-  data.periods.forEach(p => { if (hm2min(p.s) <= min) best = p.n; });
+  const p = data.periods || CSUFT_DEFAULT_PERIODS;
+  let best = p[0].n;
+  for (let i = 0; i < p.length; i++) {
+    if (hm2min(p[i].s) < min) best = p[i].n;
+  }
   return best;
 }
 
@@ -895,14 +1111,11 @@ function toggleEventDone(id, dateStr) {
 
 /** 将某一周内带具体钟点的「日程」转换为周课表可渲染的虚拟块（教务考试已直接作为自建任务写入 data.courses，无需重复虚拟渲染） */
 function agendaEventsForWeek(mon) {
-  const showAgenda = !!(data.prefs && data.prefs.agendaInGrid);
-  const hasOrphanExams = (!data.prefs || data.prefs.examInGrid !== false)
-    && (data.exams || []).some(ex => ex && ex.date && !(data.courses || []).some(c => c.examTaskId === ex.id)
+  const hasOrphanExams = (data.exams || []).some(ex => ex && ex.date && !(data.courses || []).some(c => c.examTaskId === ex.id)
       && !(Array.isArray(data.deletedExamTasks) && data.deletedExamTasks.indexOf(ex.id) >= 0));
   if (hasOrphanExams) {
     syncExamsToCourseTasks({ forceRestore: false });
   }
-  if (!showAgenda) return [];
   const out = [];
   for (let i = 0; i < 7; i++) {
     const d = addDays(mon, i);
@@ -912,10 +1125,14 @@ function agendaEventsForWeek(mon) {
       if (!ev.start || !/^\d{1,2}:\d{2}$/.test(ev.start)) return;
       if (!eventOnDate(ev, d)) return;
       const sMin = hm2min(ev.start);
-      const eMin = (ev.end && /^\d{1,2}:\d{2}$/.test(ev.end) && hm2min(ev.end) > sMin) ? hm2min(ev.end) : (sMin + 45);
+      const hasValidEnd = !!(ev.end && /^\d{1,2}:\d{2}$/.test(ev.end) && hm2min(ev.end) > sMin);
+      const eMin = hasValidEnd ? hm2min(ev.end) : (sMin + 45);
+      const exactEnd = hasValidEnd ? ev.end : min2hm(eMin);
       const start = Math.min(Math.max(1, minutesToPeriodStart(sMin)), data.periods.length);
       const endP = Math.max(start, minutesToPeriodEnd(eMin));
       const span = Math.min(data.periods.length - start + 1, Math.max(1, endP - start + 1));
+      const timeRangeTxt = ev.start + (hasValidEnd ? '–' + ev.end : '');
+      const roomTxt = [timeRangeTxt, ev.note || ''].filter(Boolean).join(' · ');
       out.push({
         id: 'ag:' + ev.id + ':' + ds,
         eventId: ev.id,
@@ -923,10 +1140,14 @@ function agendaEventsForWeek(mon) {
         fromAgenda: true,
         custom: true,
         name: ev.title,
-        room: ev.note || (ev.start + (ev.end ? '–' + ev.end : '')),
+        room: roomTxt,
+        note: ev.note || '',
         day,
         start,
         span,
+        exactStart: ev.start,
+        exactEnd,
+        hideEndLabel: !hasValidEnd,
         hue: 35,
         dates: [ds],
         doneDates: Array.isArray(ev.doneDates) ? ev.doneDates.slice() : []
@@ -1075,7 +1296,7 @@ function jsDiag(msg) {
 
 
 
-/* ================= 02. 学校门户导入、作息校准与静默调课对比 ================= */
+/* ================= 02. 课表同步（融合门户 + 强智教务一手兜底）、作息校准与调课对比 ================= */
 const PORTAL_KEYS = {
   name: ['title', 'name', 'courseName', 'scheduleTitle', 'calendarName', 'subject'],
   room: ['location', 'place', 'address', 'room', 'classroom', 'coursePlace', 'site', 'venue'],
@@ -1101,7 +1322,7 @@ function normDay(v, date) {
   if (date) return date.getDay() === 0 ? 7 : date.getDay();
   const s = String(v == null ? '' : v).trim();
   if (/^[1-7]$/.test(s)) return +s;
-  const m = /周?([一二三四五六日天])/.exec(s);
+  const m = /(?:星期|周)?([一二三四五六日天])/.exec(s);
   if (m) { const i = '一二三四五六日'.indexOf(m[1]); return i >= 0 ? i + 1 : 7; }
   const en = { mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6, sun: 7 };
   const low = s.toLowerCase();
@@ -1116,7 +1337,6 @@ function classifyPortalItem(it) {
   const remark = String(pickField(it, ['remark', 'description', 'memo']) || '');
   const calName = String(it.calendarName || '').trim();
   const wholeDay = String(it.isWholeDay || '') === '1' || it.isWholeDay === true;
-  // 支持单节次（如「节次:9节」）与多节次（如「节次:5-8节」）
   const sec = /节次[:：]\s*(\d+)(?:\s*[-–~至]\s*(\d+))?\s*节/.exec(remark);
 
   const sds = String(pickField(it, ['startDateStr', 'startDate', 'startTime', 'start']) || '');
@@ -1136,7 +1356,6 @@ function classifyPortalItem(it) {
   const et = /(\d{1,2}):(\d{2})/.exec(eds);
   if (et) endMin = (+et[1]) * 60 + (+et[2]);
 
-  // 全天事项，或明确非「课程表」且备注无「节次」的个人日程，归入日程 events，避免污染第1-2节课表网格
   const isNonCourseEvent = wholeDay || (calName && calName !== '课程表' && !sec && !pickField(it, PORTAL_KEYS.sectionStart));
   if (isNonCourseEvent) {
     if (!dateObj) return null;
@@ -1266,6 +1485,241 @@ function findScheduleItems(root) {
   return out;
 }
 
+/* ---------- 强智教务系统（jwxt）原生一手 20 周课表兜底解析 ---------- */
+function cleanJwxtCourseName(raw) {
+  return String(raw || '')
+    .replace(/\s+/g, ' ')
+    .replace(/\[(?:讲课|课堂讲授|理论|实验|实践|上机|讨论|习题|体育|实训)\]$/g, '')
+    .trim();
+}
+
+function cleanJwxtRoom(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  const m = /^([^(（]+)[(（](.+)[)）]$/.exec(s);
+  if (m) {
+    const prefix = m[1].trim(), inner = m[2].trim();
+    if (inner.indexOf(prefix) === 0) return inner;
+  }
+  return s;
+}
+
+function parseJwxtWeekSpec(specStr, maxWeek) {
+  const maxW = Math.max(20, maxWeek || 20);
+  const noSec = String(specStr || '').replace(/\[[^\]]*\]/g, '').replace(/\d+\s*[-–~]\s*\d+\s*节/g, '');
+  const globalOdd = /单/.test(noSec);
+  const globalEven = /双/.test(noSec);
+  const set = new Set();
+  noSec.split(/[,，、;；]/).forEach(seg => {
+    const odd = /单/.test(seg) || globalOdd;
+    const even = /双/.test(seg) || globalEven;
+    const re = /(\d{1,2})(?:\s*[-–~至]\s*(\d{1,2}))?/g;
+    let m;
+    while ((m = re.exec(seg))) {
+      const a = parseInt(m[1], 10);
+      const b = m[2] !== undefined ? parseInt(m[2], 10) : a;
+      if (isNaN(a) || isNaN(b)) continue;
+      const lo = Math.max(1, Math.min(a, b));
+      const hi = Math.min(maxW + 5, Math.max(a, b));
+      for (let w = lo; w <= hi; w++) {
+        if (odd && !even && w % 2 === 0) continue;
+        if (even && !odd && w % 2 === 1) continue;
+        set.add(w);
+      }
+    }
+  });
+  return Array.from(set).sort((a, b) => a - b);
+}
+
+function resolveJwxtWeek1Monday(jwxtObj) {
+  // 1) 若门户 getWeekOfTeaching 已写入当前教学周锚点，直接反推第 1 周周一
+  if (data.teachWeek && data.teachWeek.week > 0 && data.teachWeek.anchor) {
+    return mondayOf(addDays(parseYmd(data.teachWeek.anchor), -(data.teachWeek.week - 1) * 7));
+  }
+  const term = String((jwxtObj && (jwxtObj.activeTerm || jwxtObj.term)) || defaultAcademicTerm());
+  const tm = /^(20\d{2})-(20\d{2})-([12])$/.exec(term);
+  const startYear = tm ? (+tm[3] === 1 ? +tm[1] : +tm[2]) : new Date().getFullYear();
+
+  // 2) 从教务 mainV_index_loadkb.htmlx?zc=1 的表头提取第 1 周「周一 MM-DD」
+  const w1Html = String((jwxtObj && jwxtObj.kbWeek1Html) || '');
+  const hm = /周一\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})/.exec(w1Html);
+  if (hm) {
+    const m = +hm[1], d = +hm[2];
+    let y = startYear;
+    if (tm && +tm[3] === 1 && m <= 2) y = +tm[2];
+    return mondayOf(new Date(y, m - 1, d));
+  }
+
+  // 3) 从教务首页当前周次 kbCurZc 反推
+  if (jwxtObj && jwxtObj.kbCurZc > 0) {
+    return mondayOf(addDays(mondayOf(new Date()), -(jwxtObj.kbCurZc - 1) * 7));
+  }
+
+  // 4) 学期日历安全回退（秋季 9 月首个周一，春季 3 月首个周一）
+  const approx = new Date(startYear, (tm && +tm[3] === 2) ? 2 : 8, 1);
+  while (approx.getDay() !== 1) approx.setDate(approx.getDate() + 1);
+  return approx;
+}
+
+/** 从强智教务 xskb_list.do HTML 解析完整学期课程与 1~20 周日期映射 */
+function parseJwxtTimetable(jwxtObj) {
+  if (!jwxtObj || typeof jwxtObj !== 'object') return null;
+  const html = String(jwxtObj.kbHtml || '').trim();
+  if (!html || (html.indexOf('qz-weeklyTable') < 0 && html.indexOf('kbcontent') < 0 && html.indexOf('星期一') < 0)) {
+    return null;
+  }
+
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const tables = Array.from(doc.querySelectorAll('table'));
+  const table = tables.find(tb => /星期一/.test(tb.textContent || '') && /星期五/.test(tb.textContent || ''));
+  if (!table) return null;
+
+  const maxW = Math.max(20, parseInt(jwxtObj.kbMaxWeek, 10) || 20);
+  const week1Mon = resolveJwxtWeek1Monday(jwxtObj);
+  const weekMap = {};
+  for (let w = 1; w <= maxW; w++) {
+    weekMap[ymd(addDays(week1Mon, (w - 1) * 7))] = w;
+  }
+  const curMonStr = ymd(mondayOf(new Date()));
+  const curWeekNum = weekMap[curMonStr] || (jwxtObj.kbCurZc > 0 ? jwxtObj.kbCurZc : 0);
+
+  // 构建 2D 表格矩阵，精确处理左侧「上午/下午」rowspan 合并列，杜绝星期列偏移
+  const trs = Array.from(table.querySelectorAll('tr'));
+  const grid = [];
+  trs.forEach((tr, r) => {
+    if (!grid[r]) grid[r] = [];
+    let c = 0;
+    Array.from(tr.children).forEach(cell => {
+      if (!/^(TD|TH)$/i.test(cell.tagName)) return;
+      while (grid[r][c]) c++;
+      const rs = Math.max(1, parseInt(cell.getAttribute('rowspan'), 10) || 1);
+      const cs = Math.max(1, parseInt(cell.getAttribute('colspan'), 10) || 1);
+      for (let dr = 0; dr < rs; dr++) {
+        if (!grid[r + dr]) grid[r + dr] = [];
+        for (let dc = 0; dc < cs; dc++) {
+          grid[r + dr][c + dc] = { cell, origin: dr === 0 && dc === 0 };
+        }
+      }
+      c += cs;
+    });
+  });
+
+  const colToDay = {};
+  grid.slice(0, 3).forEach(row => {
+    (row || []).forEach((slot, colIdx) => {
+      if (!slot || !slot.origin || colToDay[colIdx]) return;
+      const txt = (slot.cell.textContent || '').trim();
+      const dm = /(?:星期|周)\s*([一二三四五六日天])/.exec(txt);
+      if (dm) colToDay[colIdx] = normDay(dm[1]);
+    });
+  });
+
+  const maxPeriods = (data.periods && data.periods.length) || 10;
+  const byKey = new Map();
+
+  function addParsedEntry(name, room, teacher, day, start, span, weeks) {
+    if (!name || !day || !weeks.length) return;
+    const s = Math.min(Math.max(1, start || 1), maxPeriods);
+    const sp = Math.min(Math.max(1, span || 2), maxPeriods - s + 1);
+    const dates = weeks.map(w => ymd(addDays(week1Mon, (w - 1) * 7 + (day - 1))));
+    const cObj = { name, room, teacher, day, start: s, span: sp, source: 'portal' };
+    const k = courseIdentityKey(cObj);
+    let cur = byKey.get(k);
+    if (!cur) {
+      cur = Object.assign({}, cObj, { dates: [] });
+      byKey.set(k, cur);
+    }
+    dates.forEach(ds => { if (cur.dates.indexOf(ds) < 0) cur.dates.push(ds); });
+  }
+
+  let defaultRowSec = 1;
+  grid.forEach(row => {
+    if (!row || !row.length) return;
+    let rowSec = 0;
+    row.forEach((slot, colIdx) => {
+      if (colToDay[colIdx] || !slot || !slot.origin) return;
+      const txt = (slot.cell.textContent || '').trim();
+      const sm = /第?\s*0?(\d{1,2})\s*(?:[,，、\-–~]\s*0?(\d{1,2}))?\s*节/.exec(txt);
+      if (sm && !rowSec) rowSec = +sm[1];
+    });
+    const hasCourseCells = row.some((slot, colIdx) => colToDay[colIdx] && slot && slot.origin && slot.cell.tagName === 'TD');
+    if (!hasCourseCells) return;
+    if (!rowSec) rowSec = defaultRowSec;
+    defaultRowSec = Math.min(maxPeriods, rowSec + 2);
+
+    row.forEach((slot, colIdx) => {
+      const day = colToDay[colIdx];
+      if (!day || !slot || !slot.origin || slot.cell.tagName !== 'TD') return;
+      const td = slot.cell;
+
+      // 模式 A：中南林强智新版 Layui 列表项 li.courselists-item
+      const items = Array.from(td.querySelectorAll('li.courselists-item'));
+      if (items.length) {
+        items.forEach(li => {
+          const titleEl = li.querySelector('.qz-hasCourse-title');
+          const name = cleanJwxtCourseName(titleEl ? titleEl.textContent : '');
+          if (!name) return;
+          const detail = (li.textContent || '').replace(/\s+/g, ' ');
+          const tm = /老师[:：]\s*([^;；]+)/.exec(detail);
+          const wm = /时间[:：]\s*([^;；]+)/.exec(detail);
+          const rm = /地点[:：]\s*([^;；]+)/.exec(detail);
+          const teacher = tm ? tm[1].trim() : '';
+          const timeStr = wm ? wm[1].trim() : '';
+          const room = rm ? cleanJwxtRoom(rm[1]) : '';
+          const secM = /\[0?(\d{1,2})(?:\s*[-–~,、]\s*0?(\d{1,2}))?\s*节\]/.exec(timeStr)
+            || /0?(\d{1,2})\s*[-–~]\s*0?(\d{1,2})\s*节/.exec(timeStr);
+          const start = secM ? (+secM[1]) : rowSec;
+          const endS = secM ? (+(secM[2] || secM[1])) : (start + 1);
+          const weeks = parseJwxtWeekSpec(timeStr, maxW);
+          addParsedEntry(name, room, teacher, day, start, Math.max(1, endS - start + 1), weeks);
+        });
+        return;
+      }
+
+      // 模式 B：强智经典 div.kbcontent 结构兼容
+      const kbDiv = td.querySelector('.kbcontent');
+      if (kbDiv && (kbDiv.textContent || '').trim()) {
+        const blocks = kbDiv.innerHTML.split(/-----+|<hr[^>]*>/i);
+        blocks.forEach(bHtml => {
+          const frag = new DOMParser().parseFromString('<div>' + bHtml + '</div>', 'text/html').body.firstChild;
+          if (!frag) return;
+          const firstText = (frag.childNodes[0] && frag.childNodes[0].textContent) || '';
+          const name = cleanJwxtCourseName(firstText);
+          if (!name) return;
+          const tEl = frag.querySelector('font[title*="老师"],font[title*="教师"]');
+          const wEl = frag.querySelector('font[title*="周次"]');
+          const rEl = frag.querySelector('font[title*="教室"],font[title*="地点"]');
+          const wStr = wEl ? wEl.textContent : (frag.textContent || '');
+          const secM = /\[0?(\d{1,2})(?:\s*[-–~,、]\s*0?(\d{1,2}))?\s*节\]/.exec(wStr);
+          const start = secM ? (+secM[1]) : rowSec;
+          const endS = secM ? (+(secM[2] || secM[1])) : (start + 1);
+          const weeks = parseJwxtWeekSpec(wStr, maxW);
+          addParsedEntry(
+            name,
+            cleanJwxtRoom(rEl ? rEl.textContent : ''),
+            tEl ? tEl.textContent.trim() : '',
+            day,
+            start,
+            Math.max(1, endS - start + 1),
+            weeks
+          );
+        });
+      }
+    });
+  });
+
+  const courses = Array.from(byKey.values());
+  courses.forEach(c => c.dates.sort());
+  if (!courses.length) return null;
+
+  return {
+    courses,
+    weekMap,
+    teachWeek: curWeekNum > 0 ? { week: curWeekNum, anchor: curMonStr } : null,
+    range: [ymd(week1Mon), ymd(addDays(week1Mon, maxW * 7 - 1))]
+  };
+}
+
 function courseIdentityKey(c) {
   return [c.name, c.day, c.start, c.span, c.room || ''].join('|');
 }
@@ -1275,7 +1729,7 @@ function isPortalCourse(c) {
   return c.source === 'portal' || !!(c.dates && c.dates.length);
 }
 
-/** 计算新拉取的门户课表与现有门户课表在查询区间内的差异（用于调课/停课提示） */
+/** 计算新拉取的课表与现有课表在查询区间内的差异（用于调课/停课提示） */
 function computePortalDiff(incomingCourses, range) {
   const rStart = (Array.isArray(range) && range[0]) ? range[0] : '0000-00-00';
   const rEnd = (Array.isArray(range) && range[1]) ? range[1] : '9999-12-31';
@@ -1334,11 +1788,6 @@ function computePortalDiff(incomingCourses, range) {
   };
 }
 
-/**
- * 合并门户课表：
- * 1) 100% 保留用户自建任务（c.custom，含每周重复 dates=[]）与手动添加课程（c.manual）
- * 2) 在查询区间 [rStart, rEnd] 内以门户最新数据为准（支持调课、停课自动消去旧课），区间外历史周次保留
- */
 function mergeCourses(incomingCourses, portalEvents, range) {
   const rStart = (Array.isArray(range) && range[0]) ? range[0] : '';
   const rEnd = (Array.isArray(range) && range[1]) ? range[1] : '';
@@ -1350,7 +1799,6 @@ function mergeCourses(incomingCourses, portalEvents, range) {
   });
 
   const nextPortalMap = new Map();
-  // 先保留查询区间外的历史门户上课日期
   if (rStart && rEnd) {
     oldPortalMap.forEach((c, k) => {
       const outside = (c.dates || []).filter(d => d < rStart || d > rEnd);
@@ -1388,7 +1836,6 @@ function mergeCourses(incomingCourses, portalEvents, range) {
 
   data.courses = preserved.concat(Array.from(nextPortalMap.values()));
 
-  // 非课表类的门户个人日程按 portalKey 去重合并到 events
   let evAdded = 0;
   if (Array.isArray(portalEvents) && portalEvents.length) {
     const existingKeys = new Set((data.events || []).map(e => e.portalKey || (e.title + '|' + e.date)));
@@ -1405,21 +1852,66 @@ function mergeCourses(incomingCourses, portalEvents, range) {
   return { added, updated, preservedCount: preserved.length, evAdded };
 }
 
-function showPortalError(msg, rawDump) {
+/** 将底层抓取异常翻译为用户能直接看懂的人话原因 */
+function humanizeSyncFatal(rawFatal) {
+  const s = String(rawFatal || '').trim();
+  const low = s.toLowerCase();
+  if (!s) return '连接学校服务器时发生未知中断，请稍后再试';
+  if (low.indexOf('abort') >= 0 || low.indexOf('timeout') >= 0 || low.indexOf('timed out') >= 0 || s.indexOf('超时') >= 0) {
+    return '连接学校服务器超时（可能学校网站当前访问人数较多或网络信号较弱），请稍后再试';
+  }
+  if (low.indexOf('failed to fetch') >= 0 || low.indexOf('networkerror') >= 0 || low.indexOf('disconnected') >= 0 || s.indexOf('未连接网络') >= 0) {
+    return '手机当前未连接网络或无法访问学校网站，请检查 Wi-Fi 或移动数据开关';
+  }
+  if (low.indexOf('ssl') >= 0 || s.indexOf('安全校验') >= 0 || s.indexOf('校园网') >= 0) {
+    return '网络安全校验未通过（若连着校园 Wi-Fi，请先打开手机浏览器完成校园网登录认证）';
+  }
+  if (low.indexOf('syntaxerror') >= 0 || low.indexOf('json') >= 0) {
+    return '学校服务器临时返回了异常页面（可能正在维护），请稍后再试';
+  }
+  return s;
+}
+
+function showPortalError(reason, action, rawDump, opts = {}) {
   window.__lastRawPortal = rawDump || '';
-  openSheet(`<h3>导入失败</h3>
-    <div class="card muted" style="font-size:13px;line-height:1.7">${esc(msg)}</div>
+  const needRelogin = !!opts.needRelogin;
+  const title = opts.title || '课表同步未完成';
+  const summaryHeader = [
+    '【绘课表课表同步排查摘要】',
+    '时间：' + new Date().toLocaleString('zh-CN', { hour12: false }),
+    '问题说明：' + reason,
+    '建议操作：' + (action || ''),
+    '--- 以下为接口原始返回（供开发者排查） ---',
+    String(rawDump || '').slice(0, 16000)
+  ].join('\n');
+
+  openSheet(`<h3>${esc(title)}</h3>
+    <div class="card" style="font-size:13px;line-height:1.68">
+      <div style="font-weight:600;margin-bottom:4px">原因说明</div>
+      <div class="muted" style="font-size:13px;line-height:1.65;color:var(--text)">${esc(reason)}</div>
+      ${action ? `<div style="font-weight:600;margin:10px 0 4px">解决办法</div>
+      <div class="muted" style="font-size:12.5px;line-height:1.65">${esc(action)}</div>` : ''}
+    </div>
     <div class="sheet-actions">
-      ${rawDump ? '<button class="btn" id="pe-copy">复制原始数据</button>' : ''}
-      <button class="btn primary" id="pe-close">知道了</button>
-    </div>`);
+      ${needRelogin
+        ? `<button class="btn" id="pe-close">关闭</button><button class="btn primary" id="pe-relogin">前往设置重新登录</button>`
+        : `<button class="btn primary" id="pe-close">知道了</button>`}
+    </div>
+    ${rawDump ? `<div style="margin-top:8px;text-align:center"><button class="muted" style="font-size:11.5px;padding:4px 8px;text-decoration:underline" id="pe-copy">复制排查信息（向开发者反馈时使用）</button></div>` : ''}`);
   const c = $('#pe-copy');
-  if (c) c.onclick = async () => { const ok = await copyText(rawDump); toast(ok ? '已复制原始数据' : '复制失败'); };
+  if (c) c.onclick = async () => { const ok = await copyText(summaryHeader); toast(ok ? '已复制排查摘要' : '复制失败'); };
+  const rBtn = $('#pe-relogin');
+  if (rBtn) {
+    rBtn.onclick = () => {
+      closeSheet();
+      routeToSettingsForRelogin('请点击最顶端的「重新登录学校账号」完成同步');
+    };
+  }
   const b = $('#pe-close');
   if (b) b.onclick = closeSheet;
 }
 
-function openPortalPreview(courses, portalEvents, rawDump, range, diff, silentMode) {
+function openPortalPreview(courses, portalEvents, rawDump, range, diff, silentMode, sourceTag) {
   window.__lastRawPortal = rawDump;
   const total = courses.reduce((n, c) => n + ((c.dates && c.dates.length) || 0), 0);
   const allDates = [];
@@ -1464,10 +1956,10 @@ function openPortalPreview(courses, portalEvents, rawDump, range, diff, silentMo
     ${diffHtml}
     <div class="card" style="max-height:38vh;overflow:auto">${rows}</div>
     <div class="muted" style="margin:6px 0 0;font-size:11.5px">
-      确认后将同步门户课程${portalEvents.length ? `（另含 ${portalEvents.length} 条门户日程）` : ''}；你自建的任务与手动添加的课程${customCount ? `（共 ${customCount} 项）` : ''}会完整保留。
+      数据源：${esc(sourceTag || '融合门户')}${portalEvents.length ? `（另含 ${portalEvents.length} 条门户日程）` : ''}；你自建的任务与考试任务${customCount ? `（共 ${customCount} 项）` : ''}会完整保留。
     </div>
     <div class="sheet-actions">
-      <button class="btn" id="pp-raw">复制原始数据</button>
+      <button class="btn" id="pp-raw">复制诊断数据</button>
       <button class="btn primary" id="pp-ok">确认同步</button>
     </div>`);
 
@@ -1484,36 +1976,20 @@ function openPortalPreview(courses, portalEvents, rawDump, range, diff, silentMo
   };
 }
 
-function importFromPortal(rawText, options = {}) {
-  const silent = !!options.silent;
-  jsDiag((silent ? 'silentPortal ' : 'importPortal ') + '收到 ' + (rawText || '').length + ' 字节');
-  let payload;
-  try { payload = JSON.parse(rawText); } catch (e) {
-    if (silent) return fallbackToInteractivePortal('返回非 JSON');
-    return showPortalError('返回的数据不是 JSON', rawText);
-  }
-  if (payload.needLogin || payload.token === 'no') {
-    if (silent) return fallbackToInteractivePortal(payload.reason || '登录态已过期');
-    return showPortalError('还没有登录门户，请先在页面中登录一次', rawText);
-  }
-  if (payload.fatal) {
-    if (silent) return fallbackToInteractivePortal(payload.fatal);
-    return showPortalError('读取失败：' + payload.fatal, rawText);
-  }
+/** 提取门户原始 JSON 中的作息、教学周与课程列表（不直接写盘，方便空课表时平滑回退教务数据源） */
+function extractPortalCoursesAndMeta(payload, rawText) {
+  if (!payload || typeof payload !== 'object') return { courses: [], portalEvents: [], range: [], sawAuthErr: false, rawDump: rawText };
 
-  // 1) 可选：自动同步门户节次时间表 getSection
-  if (payload.section && (!data.prefs || data.prefs.autoSyncPeriods !== false)) {
+  if (payload.section) {
     const secs = parsePortalSections(payload.section);
     if (secs && secs.length >= 8) {
       data.periods = secs;
-      jsDiag('已同步门户作息节次 ' + secs.length + ' 节');
+      jsDiag('已同步学校作息节次 ' + secs.length + ' 节');
     }
   }
 
-  // 2) 教学周映射
   if (payload.weeks && typeof payload.weeks === 'object' && Object.keys(payload.weeks).length) {
     data.weekMap = Object.assign({}, data.weekMap || {}, payload.weeks);
-    jsDiag('周号映射 ' + Object.keys(payload.weeks).length + ' 周');
   }
 
   if (payload.week) {
@@ -1523,18 +1999,17 @@ function importFromPortal(rawText, options = {}) {
       const nums = arr.map(x => parseInt(x, 10)).filter(n => !isNaN(n) && n > 0);
       if (nums.length) {
         data.teachWeek = { week: nums[0], anchor: ymd(mondayOf(new Date())) };
-        jsDiag('教学周=' + nums[0] + ' anchor=' + data.teachWeek.anchor);
       }
-    } catch (e) { jsDiag('教学周解析失败: ' + e); }
+    } catch (e) {}
   }
 
-  // 3) 提取事件列表
   const bodies = [];
   if (Array.isArray(payload.log)) payload.log.forEach(x => { if (x && x.b) bodies.push({ src: x.u || '', body: x.b }); });
   const replay = payload.replay || {};
   Object.keys(replay).forEach(k => { if (replay[k]) bodies.push({ src: k, body: replay[k] }); });
 
-  let items = [], rawDump = rawText;
+  let items = [], rawDump = rawText || '';
+  const itemSeen = new Set();
   let sawAuthErr = false;
   bodies.forEach(c => {
     let j = null;
@@ -1545,17 +2020,17 @@ function importFromPortal(rawText, options = {}) {
       return;
     }
     const found = findScheduleItems(j);
-    if (found.length > items.length) { items = found; rawDump = c.body; }
-  });
-
-  if (!items.length) {
-    if (silent && sawAuthErr) return fallbackToInteractivePortal('门户登录已过期');
-    if (silent) {
-      toast('静默同步未读到课程，正在打开门户页面…');
-      return fallbackToInteractivePortal('空课表响应');
+    if (found.length) {
+      found.forEach(x => {
+        const key = String(x.id || x.calendarId || ((x.title || '') + '|' + (x.startDateStr || x.startTime || '')));
+        if (!itemSeen.has(key)) {
+          itemSeen.add(key);
+          items.push(x);
+        }
+      });
+      if (c.body.length > (rawDump ? 0 : -1) && c.src.indexOf('merged') >= 0) rawDump = c.body;
     }
-    return showPortalError('接口通了，但没认出课表结构（看到 ' + bodies.length + ' 个接口响应）。可复制原始数据排查。', rawText);
-  }
+  });
 
   const byKey = new Map();
   const portalEvents = [];
@@ -1571,23 +2046,213 @@ function importFromPortal(rawText, options = {}) {
     if (c.date && t.dates.indexOf(c.date) < 0) t.dates.push(c.date);
   });
 
-  const uniq = Array.from(byKey.values());
-  uniq.forEach(c => c.dates.sort());
-  jsDiag('识别到 ' + uniq.length + ' 门课，日程 ' + portalEvents.length + ' 条');
+  const courses = Array.from(byKey.values());
+  courses.forEach(c => c.dates.sort());
+  return {
+    courses,
+    portalEvents,
+    range: payload.range || [],
+    sawAuthErr,
+    rawDump
+  };
+}
 
-  const range = payload.range || [];
-  const diff = computePortalDiff(uniq, range);
+function applyCoursesWithPolicy(courses, portalEvents, range, rawDump, opts = {}) {
+  const silent = !!opts.silent;
+  const autoConfirm = !!opts.autoConfirm;
+  const sourceTag = opts.sourceTag || '融合门户';
+  const diff = computePortalDiff(courses, range);
 
-  // 静默同步且完全无调课变动时：直接更新时间锚点并轻提示，无需弹窗打扰！
+  if (autoConfirm || diff.isFirstImport) {
+    mergeCourses(courses, portalEvents, range);
+    save();
+    refresh();
+    return { appliedDirectly: true, diff };
+  }
+
   if (silent && diff.unchanged && !portalEvents.length) {
     save();
     refresh();
-    const total = uniq.reduce((n, c) => n + c.dates.length, 0);
-    toast(`✓ 已是最新课表（${uniq.length} 门 / ${total} 节，无调课变动）`, 2400);
+    const total = courses.reduce((n, c) => n + c.dates.length, 0);
+    toast(`✓ 已是最新课表（${courses.length} 门 / ${total} 节，无调课变动）`, 2400);
+    return { appliedDirectly: true, diff };
+  }
+
+  openPortalPreview(courses, portalEvents, rawDump, range, diff, silent, sourceTag);
+  return { appliedDirectly: false, diff };
+}
+
+function importFromPortal(rawText, options = {}) {
+  const silent = !!options.silent;
+  jsDiag((silent ? 'silentPortal ' : 'importPortal ') + '收到 ' + (rawText || '').length + ' 字节');
+  let payload;
+  try { payload = JSON.parse(rawText); } catch (e) {
+    if (silent) return routeToSettingsForRelogin('学校登录状态已过期，请在「设置」最顶端重新登录');
+    return showPortalError(
+      '学校服务器返回了异常网页，未能读取到课表数据（常见于学校网站临时维护，或连着校园 Wi-Fi 但尚未完成校园网认证）。',
+      '请先确认手机能正常上网，再点击下方按钮前往「设置」重新登录试一次。',
+      rawText,
+      { needRelogin: true }
+    );
+  }
+
+  // 处理后台双源静默回退包（门户返回空数据时，MainActivity 已自动串联拉回强智教务一手课表）
+  if (payload && payload.fromJwxtFallback) {
+    if (payload.portalRaw) {
+      try { extractPortalCoursesAndMeta(JSON.parse(payload.portalRaw), payload.portalRaw); } catch (e) {}
+    }
+    let jwxtObj = null;
+    try { jwxtObj = JSON.parse(payload.jwxtRaw || '{}'); } catch (e) {}
+    if (!jwxtObj || jwxtObj.needLogin) {
+      return routeToSettingsForRelogin('学校登录已过期，请在「设置」最顶端点击重新登录');
+    }
+    const jwxtParsed = parseJwxtTimetable(jwxtObj);
+    if (jwxtObj.unified || jwxtObj.inclass) {
+      applyImportedExams(payload.jwxtRaw, { silent: true, quiet: true, stayOnTab: true });
+    }
+    if (jwxtParsed && jwxtParsed.courses.length) {
+      data.weekMap = Object.assign({}, data.weekMap || {}, jwxtParsed.weekMap);
+      if (!data.teachWeek && jwxtParsed.teachWeek) data.teachWeek = jwxtParsed.teachWeek;
+      const res = applyCoursesWithPolicy(jwxtParsed.courses, [], jwxtParsed.range, payload.jwxtRaw, {
+        silent,
+        autoConfirm: false,
+        sourceTag: '学校教务系统'
+      });
+      if (res.appliedDirectly && res.diff.isFirstImport) {
+        toast(`✓ 已从教务系统导入 ${jwxtParsed.courses.length} 门课`, 2600);
+      }
+      return;
+    }
+    return showPortalError(
+      '已成功连上学校融合门户和教务系统，但两个系统里目前都没有查到你本学期的排课记录。',
+      '常见于寒暑假期间，或新学期教务处还没正式发布课表。你可以先登录学校教务网页确认是否已排课，排课后再点课表右上角「刷新」即可导入。',
+      rawText,
+      { title: '暂未查到本学期排课' }
+    );
+  }
+
+  if (payload.needLogin || payload.token === 'no') {
+    return routeToSettingsForRelogin('学校登录尚未完成或已过期，请在「设置」最顶端点击登录');
+  }
+  if (payload.fatal) {
+    const friendlyFatal = humanizeSyncFatal(payload.fatal);
+    if (silent) {
+      toast('刷新课表未成功：' + friendlyFatal, 3200);
+    } else {
+      showPortalError(
+        friendlyFatal,
+        '请检查手机网络连接，或稍等片刻后再试。',
+        rawText
+      );
+    }
     return;
   }
 
-  openPortalPreview(uniq, portalEvents, rawDump, range, diff, silent);
+  const ext = extractPortalCoursesAndMeta(payload, rawText);
+  if (!ext.courses.length) {
+    if (silent && ext.sawAuthErr) return routeToSettingsForRelogin('学校登录已过期，请在「设置」最顶端重新登录');
+    return showPortalError(
+      '学校「融合门户」里暂时没有显示你的课程表。',
+      '请点击下方「前往设置重新登录」，软件会自动改从「学校教务系统」直接导入你的完整课表。',
+      rawText,
+      { needRelogin: true }
+    );
+  }
+
+  const res = applyCoursesWithPolicy(ext.courses, ext.portalEvents, ext.range, ext.rawDump, {
+    silent,
+    autoConfirm: false,
+    sourceTag: '融合门户'
+  });
+  if (res.appliedDirectly && res.diff.isFirstImport) {
+    toast(`✓ 已导入 ${ext.courses.length} 门课程`, 2400);
+  }
+}
+
+/** 统一身份认证单次登录完成后的原子汇总入口（同时落地：门户/教务双源课表 + 期末随堂考试 + 平安打卡状态） */
+function handleUnifiedLoginComplete(rawBundle) {
+  setSyncBtnBusy(false);
+  state.examSyncing = false;
+  try { localStorage.setItem('hkb-init-login-done', '1'); } catch (e) {}
+
+  let bundle;
+  try { bundle = JSON.parse(rawBundle); } catch (e) {
+    toast('读取学校返回的数据时出错，请重新尝试登录同步');
+    return;
+  }
+
+  let courseCount = 0;
+  let courseSource = '融合门户';
+  let previewDeferred = false;
+
+  // 1) 先尝试融合门户课表与作息节次
+  let portalCourses = [], portalEvents = [], portalRange = [], portalDump = bundle.portalRaw || '';
+  if (bundle.portalRaw) {
+    try {
+      const pObj = JSON.parse(bundle.portalRaw);
+      if (pObj && !pObj.needLogin && !pObj.fatal) {
+        const ext = extractPortalCoursesAndMeta(pObj, bundle.portalRaw);
+        portalCourses = ext.courses;
+        portalEvents = ext.portalEvents;
+        portalRange = ext.range;
+        portalDump = ext.rawDump;
+      }
+    } catch (e) {}
+  }
+
+  // 2) 解析强智教务包（一方面更新考试信息，另一方面在门户空课表时自动兜底提取一手 20 周课表）
+  let jwxtObj = null;
+  if (bundle.jwxtRaw) {
+    try { jwxtObj = JSON.parse(bundle.jwxtRaw); } catch (e) {}
+  }
+
+  if (!portalCourses.length && jwxtObj && !jwxtObj.needLogin) {
+    const jwxtKb = parseJwxtTimetable(jwxtObj);
+    if (jwxtKb && jwxtKb.courses.length) {
+      portalCourses = jwxtKb.courses;
+      portalRange = jwxtKb.range;
+      portalDump = bundle.jwxtRaw;
+      courseSource = '教务系统兜底';
+      data.weekMap = Object.assign({}, data.weekMap || {}, jwxtKb.weekMap);
+      if (!data.teachWeek && jwxtKb.teachWeek) data.teachWeek = jwxtKb.teachWeek;
+      jsDiag('门户无课程，已由强智教务一手兜底解析 ' + portalCourses.length + ' 门课');
+    }
+  }
+
+  // 3) 写入考试安排并映射主课表考试任务（保持当前页，不强行跳页）
+  let examCount = -1;
+  if (bundle.jwxtRaw && jwxtObj && !jwxtObj.needLogin && !jwxtObj.fatal) {
+    examCount = applyImportedExams(bundle.jwxtRaw, { silent: false, quiet: true, stayOnTab: true });
+  }
+
+  // 4) 合并落地课表（初次导入无感直存；已有旧课表且存在调课差异时弹对比确认单）
+  if (portalCourses.length) {
+    courseCount = portalCourses.length;
+    const diff = computePortalDiff(portalCourses, portalRange);
+    if (diff.isFirstImport || diff.unchanged) {
+      mergeCourses(portalCourses, portalEvents, portalRange);
+      if (examCount >= 0) syncExamsToCourseTasks({ forceRestore: false });
+      save();
+    } else {
+      previewDeferred = true;
+      openPortalPreview(portalCourses, portalEvents, portalDump, portalRange, diff, false, courseSource);
+    }
+  } else {
+    save();
+  }
+
+  syncCheckinStateFromNative();
+  refresh();
+
+  if (!previewDeferred) {
+    const parts = [];
+    if (courseCount > 0) parts.push(`课表 ${courseCount} 门` + (courseSource === '教务系统兜底' ? '（教务兜底）' : ''));
+    if (examCount >= 0) parts.push(`考试 ${examCount} 场`);
+    if (bundle.checkinBound || checkinUi.state.loggedIn) {
+      parts.push(checkinUi.state.auto ? '平安打卡已开启' : '打卡账号已就绪');
+    }
+    toast(parts.length ? ('✓ 登录同步完成：' + parts.join(' · ')) : '登录完成，暂未读取到新学期排课', 3200);
+  }
 }
 
 function setSyncBtnBusy(busy) {
@@ -1595,29 +2260,42 @@ function setSyncBtnBusy(busy) {
   const b = $('#btnImportTop');
   if (!b) return;
   b.classList.toggle('syncing', busy);
-  b.textContent = busy ? '同步中…' : '导入/刷新';
+  b.textContent = busy ? '同步中…' : '刷新';
 }
 
-function fallbackToInteractivePortal(reason) {
-  jsDiag('静默同步回退登录页: ' + reason);
+/** 全局唯一重新登录引导：全应用仅在初次启动与「设置」最顶端提供登录入口 */
+function routeToSettingsForRelogin(msg) {
   setSyncBtnBusy(false);
-  if (window.Android && window.Android.openPortal) {
-    window.Android.openPortal();
-  } else {
-    toast('这个功能需要在安装版 App 里使用');
-  }
+  state.examSyncing = false;
+  switchTab('settings');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  toast(msg || '请点击「设置」最顶端的登录按钮完成统一身份认证', 2800);
 }
 
-/** 触发门户导入或静默刷新 */
-function triggerPortalImport(forceInteractive) {
+/** 启动统一身份认证全功能登录（仅由初次启动界面与设置最顶端大按钮调用） */
+function openUnifiedLoginEntry() {
+  try { localStorage.setItem('hkb-init-login-done', '1'); } catch (e) {}
   if (typeof window.Android === 'undefined') {
-    toast('门户导入需要在安装版 App 里使用（可先在设置加载示例体验）');
+    toast('学校统一身份认证需在 Android 安装版 App 内使用（可先加载示例体验）', 2600);
     return;
   }
-  if (!forceInteractive && data.prefs && data.prefs.silentRefresh !== false && window.Android.silentSyncPortal) {
+  if (window.Android.openUnifiedLogin) {
+    window.Android.openUnifiedLogin();
+  } else if (window.Android.openPortal) {
+    window.Android.openPortal();
+  }
+}
+
+/** 课表顶栏「刷新」按钮：后台静默同步课表（未登录或会话过期时引导至设置顶端大按钮） */
+function triggerPortalImport() {
+  if (typeof window.Android === 'undefined') {
+    toast('实时课表刷新需在安装版 App 内使用');
+    return;
+  }
+  if (window.Android.silentSyncPortal) {
     if (state.syncing) return;
     setSyncBtnBusy(true);
-    toast('正在后台同步门户课表…', 2500);
+    toast('正在后台刷新课表…', 2200);
     try {
       window.Android.silentSyncPortal();
       return;
@@ -1625,9 +2303,8 @@ function triggerPortalImport(forceInteractive) {
       setSyncBtnBusy(false);
     }
   }
-  if (window.Android.openPortal) window.Android.openPortal();
+  routeToSettingsForRelogin('请点击最顶端的登录按钮同步学校数据');
 }
-
 
 
 /* ================= 03. 周课表视图、跟手翻页与上滑任务小表 ================= */
@@ -1663,6 +2340,303 @@ function teachingWeekOf(offset) {
   return n;
 }
 
+function weekItemPriority(c) {
+  if (c.fromExam || c.examTaskId) return 40;
+  if (c.custom) return 30;
+  if (c.fromAgenda) return 20;
+  return 10;
+}
+
+function weekItemRef(c, cellDate) {
+  return {
+    kind: c.fromExam ? 'exam' : (c.fromAgenda ? 'agenda' : 'course'),
+    id: c.fromExam ? c.examId : (c.fromAgenda ? c.eventId : c.id),
+    date: cellDate
+  };
+}
+
+function openSingleWeekItem(c, cellDate) {
+  if (c.fromExam) openExamDetail(c.examId);
+  else if (c.fromAgenda) openEventDetail(c.eventId, cellDate);
+  else openCourseDetail(c.id, cellDate);
+}
+
+/**
+ * 构建连续分钟 → 纵轴像素坐标的分段线性映射器：
+ * - 每个标准节次行 [p.s .. p.e] 严格线性映射到该行 [rowTopY .. rowBotY]（57px）；
+ * - 课间 10 分钟与午休/晚饭行 [prev.e .. next.s] 严格线性映射到两节之间的像素间隙；
+ * - 早于首节或晚于末节（如 22:40 晚于第 12 节 22:30）平滑按比例映射至首尾留白带，不越界、不跳变。
+ */
+function createWeekTimeline(periods, rows, rowH, gapH, gridGap, maxLateMin) {
+  const anchors = [];
+  const pTop = {}, pBot = {};
+  let y = 0;
+  rows.forEach((r, idx) => {
+    const h = r.gap ? gapH : rowH;
+    if (r.p) {
+      pTop[r.p.n] = y;
+      pBot[r.p.n] = y + h;
+      anchors.push({ m: hm2min(r.p.s), y });
+      anchors.push({ m: hm2min(r.p.e), y: y + h });
+    }
+    y += h + (idx < rows.length - 1 ? gridGap : 0);
+  });
+  const baseTotalH = y;
+  const lastEndMin = anchors.length ? anchors[anchors.length - 1].m : 1350;
+  const pxPerMin = rowH / 45;
+  let tailTrackH = 0;
+  let totalH = baseTotalH;
+  if (maxLateMin > lastEndMin) {
+    const extraPx = Math.min(38, Math.max(6, Math.round((maxLateMin - lastEndMin) * pxPerMin)));
+    tailTrackH = Math.max(4, extraPx - gridGap);
+    totalH = baseTotalH + gridGap + tailTrackH;
+    anchors.push({ m: Math.max(maxLateMin, lastEndMin + 1), y: totalH });
+  }
+
+  function timeToY(min) {
+    if (!anchors.length) return 0;
+    if (min <= anchors[0].m) return 0;
+    const last = anchors[anchors.length - 1];
+    if (min >= last.m) return last.y;
+    for (let i = 0; i < anchors.length - 1; i++) {
+      const a = anchors[i], b = anchors[i + 1];
+      if (min >= a.m && min <= b.m) {
+        if (b.m <= a.m) return a.y;
+        return a.y + ((min - a.m) / (b.m - a.m)) * (b.y - a.y);
+      }
+    }
+    return last.y;
+  }
+
+  return { pTop, pBot, tailTrackH, totalH, lastEndMin, timeToY };
+}
+
+/** 将同一天的一组项按真实像素区间 [__yTop, __yBot] 切分为原子切片（合并 <1.5px 极窄缝隙） */
+function buildDayAtomicSlices(list) {
+  const rawPts = [];
+  list.forEach(c => { rawPts.push(c.__yTop, c.__yBot); });
+  rawPts.sort((a, b) => a - b);
+  if (!rawPts.length) return [];
+  const pts = [rawPts[0]];
+  for (let i = 1; i < rawPts.length; i++) {
+    if (rawPts[i] - pts[pts.length - 1] >= 1.5) {
+      pts.push(rawPts[i]);
+    }
+  }
+  const maxB = rawPts[rawPts.length - 1];
+  if (maxB > pts[pts.length - 1]) pts[pts.length - 1] = maxB;
+
+  const slices = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1];
+    if (b - a < 1) continue;
+    const mid = (a + b) / 2;
+    const active = list.filter(c => c.__yTop <= mid + 0.6 && mid - 0.6 <= c.__yBot);
+    slices.push({ a, b, h: b - a, active, count: active.length, claimedBy: null });
+  }
+  return slices;
+}
+
+/**
+ * 基于连续纵轴像素区间 [__yTop .. __yBot] 的重叠簇文字净空分配：
+ * - 底层色块忠实铺满各自真实时间比例 [__yTop .. __yBot] 自然叠色混色；
+ * - 顶层文字严格退守各自独占净空像素带 [__textYTop .. __textYBot]（高度充足时上下均分，空间不足时折叠为 +N），
+ *   同时兼顾整节课程、跨节考试（如 09:00–11:00）与任意分钟级日程（如 19:30–22:40）零叠字。
+ */
+function allocateClusterTextZonesY(cluster, minTextH) {
+  if (!cluster.length) return;
+  if (cluster.length === 1) {
+    const only = cluster[0];
+    only.__isOverlap = false;
+    only.__textYTop = only.__yTop;
+    only.__textYBot = only.__yBot;
+    only.__hidden = false;
+    only.__badgeExtra = 0;
+    only.__splitSub = false;
+    only.__splitGroup = false;
+    return;
+  }
+
+  cluster.forEach(c => {
+    c.__isOverlap = true;
+    c.__hidden = false;
+    c.__badgeExtra = 0;
+    c.__splitSub = false;
+    c.__splitGroup = false;
+  });
+
+  const slices = buildDayAtomicSlices(cluster);
+  if (!slices.length) return;
+  const unplaced = [];
+
+  // 第一阶段：拥有高度 >= minTextH 的独占纯净色带的项优先退守自己的纯净区，留空交叠混色区
+  cluster.forEach(c => {
+    const runs = [];
+    let rs = -1;
+    for (let i = 0; i < slices.length; i++) {
+      const sl = slices[i];
+      const mine = sl.count === 1 && sl.active[0] === c;
+      if (mine) {
+        if (rs < 0) rs = i;
+      } else if (rs >= 0) {
+        runs.push([rs, i - 1]);
+        rs = -1;
+      }
+    }
+    if (rs >= 0) runs.push([rs, slices.length - 1]);
+
+    const validRuns = runs
+      .map(r => ({ i0: r[0], i1: r[1], a: slices[r[0]].a, b: slices[r[1]].b, h: slices[r[1]].b - slices[r[0]].a }))
+      .filter(r => r.h >= minTextH);
+
+    if (validRuns.length) {
+      validRuns.sort((x, y) => y.h - x.h || x.a - y.a);
+      const best = validRuns[0];
+      c.__textYTop = best.a;
+      c.__textYBot = best.b;
+      for (let i = best.i0; i <= best.i1; i++) slices[i].claimedBy = c;
+    } else {
+      unplaced.push(c);
+    }
+  });
+
+  if (!unplaced.length) return;
+
+  // 第二阶段：无足够独占区的项（完全嵌套、被前后夹击或同起止双生项）按跨度从小到大认领剩余净空
+  const groups = [];
+  unplaced.slice().sort((a, b) => a.__yTop - b.__yTop || a.__yBot - b.__yBot).forEach(c => {
+    const hit = groups.find(g => Math.abs(g[0].__yTop - c.__yTop) <= 4 && Math.abs(g[0].__yBot - c.__yBot) <= 4);
+    if (hit) hit.push(c);
+    else groups.push([c]);
+  });
+  groups.sort((ga, gb) => ((ga[0].__yBot - ga[0].__yTop) - (gb[0].__yBot - gb[0].__yTop)) || (ga[0].__yTop - gb[0].__yTop));
+
+  groups.forEach(grp => {
+    grp.sort((a, b) => weekItemPriority(b) - weekItemPriority(a));
+    const gTop = Math.min.apply(null, grp.map(x => x.__yTop));
+    const gBot = Math.max.apply(null, grp.map(x => x.__yBot));
+
+    const findFreeRuns = () => {
+      const fr = [];
+      let rs = -1;
+      for (let i = 0; i < slices.length; i++) {
+        const sl = slices[i];
+        const inRange = sl.b > gTop + 1 && sl.a < gBot - 1;
+        if (inRange && !sl.claimedBy) {
+          if (rs < 0) rs = i;
+        } else if (rs >= 0) {
+          const a = Math.max(gTop, slices[rs].a), b = Math.min(gBot, slices[i - 1].b);
+          if (b - a >= minTextH * 0.78) fr.push({ i0: rs, i1: i - 1, a, b, h: b - a });
+          rs = -1;
+        }
+      }
+      if (rs >= 0) {
+        const a = Math.max(gTop, slices[rs].a), b = Math.min(gBot, slices[slices.length - 1].b);
+        if (b - a >= minTextH * 0.78) fr.push({ i0: rs, i1: slices.length - 1, a, b, h: b - a });
+      }
+      return fr;
+    };
+
+    let runs = findFreeRuns();
+
+    // 若区间已被长课占满，且宿主文字区高度充裕（>= 2 * minTextH），从宿主边缘借出一段净空
+    if (!runs.length) {
+      for (let i = 0; i < slices.length; i++) {
+        const sl = slices[i];
+        if (sl.b <= gTop + 1 || sl.a >= gBot - 1) continue;
+        const host = sl.claimedBy;
+        if (host && (host.__textYBot - host.__textYTop) >= minTextH * 1.95) {
+          const hTop = host.__textYTop, hBot = host.__textYBot;
+          const need = Math.min(gBot - gTop, Math.max(minTextH, (hBot - hTop) * 0.45));
+          if (Math.abs(gTop - hTop) <= Math.abs(hBot - gBot)) {
+            const cut = Math.min(hBot - minTextH, Math.max(hTop + minTextH * 0.85, hTop + need));
+            host.__textYTop = cut;
+            slices.forEach(s => { if (s.claimedBy === host && s.b <= cut + 0.5) s.claimedBy = null; });
+          } else {
+            const cut = Math.max(hTop + minTextH, Math.min(hBot - minTextH * 0.85, hBot - need));
+            host.__textYBot = cut;
+            slices.forEach(s => { if (s.claimedBy === host && s.a >= cut - 0.5) s.claimedBy = null; });
+          }
+          runs = findFreeRuns();
+          if (runs.length) break;
+        }
+      }
+    }
+
+    if (!runs.length) {
+      let host = null;
+      for (let i = 0; i < slices.length; i++) {
+        const sl = slices[i];
+        if (sl.b > gTop + 1 && sl.a < gBot - 1 && sl.claimedBy) {
+          if (!host || weekItemPriority(sl.claimedBy) >= weekItemPriority(host)) host = sl.claimedBy;
+        }
+      }
+      if (host) {
+        const topItem = grp[0];
+        if ((host.__textYBot - host.__textYTop) < minTextH * 1.85
+            && host.__textYTop >= gTop - 3 && host.__textYBot <= gBot + 3
+            && weekItemPriority(topItem) > weekItemPriority(host)) {
+          topItem.__textYTop = host.__textYTop;
+          topItem.__textYBot = host.__textYBot;
+          topItem.__badgeExtra = (host.__badgeExtra || 0) + grp.length;
+          slices.forEach(s => { if (s.claimedBy === host) s.claimedBy = topItem; });
+          host.__hidden = true;
+          host.__badgeExtra = 0;
+          for (let i = 1; i < grp.length; i++) grp[i].__hidden = true;
+        } else {
+          grp.forEach(item => { item.__hidden = true; });
+          host.__badgeExtra = (host.__badgeExtra || 0) + grp.length;
+        }
+      } else {
+        grp[0].__textYTop = gTop;
+        grp[0].__textYBot = gBot;
+        grp[0].__badgeExtra = grp.length - 1;
+        for (let i = 1; i < grp.length; i++) grp[i].__hidden = true;
+      }
+      return;
+    }
+
+    const totalCap = runs.reduce((n, r) => n + Math.max(1, Math.floor(r.h / (minTextH * 0.88))), 0);
+    const k = Math.min(grp.length, Math.max(1, totalCap));
+    const boxes = runs.map(r => ({ a: r.a, b: r.b, h: r.b - r.a }));
+    while (boxes.length < k) {
+      let bestIdx = 0, bestH = 0;
+      boxes.forEach((bx, idx) => { if (bx.h > bestH) { bestH = bx.h; bestIdx = idx; } });
+      if (bestH < minTextH * 1.7) break;
+      const target = boxes[bestIdx];
+      const mid = (target.a + target.b) / 2;
+      boxes.splice(bestIdx, 1,
+        { a: target.a, b: mid, h: mid - target.a },
+        { a: mid, b: target.b, h: target.b - mid });
+    }
+    let chosenBoxes = boxes;
+    if (chosenBoxes.length > k) {
+      chosenBoxes.sort((x, y) => y.h - x.h || x.a - y.a);
+      chosenBoxes = chosenBoxes.slice(0, k);
+    }
+    chosenBoxes.sort((x, y) => x.a - y.a);
+
+    const usedK = Math.min(k, chosenBoxes.length);
+    for (let i = 0; i < usedK; i++) {
+      const item = grp[i], bx = chosenBoxes[i];
+      item.__textYTop = bx.a;
+      item.__textYBot = bx.b;
+      if (usedK > 1) {
+        item.__splitGroup = true;
+        if (i > 0 && Math.abs(bx.a - chosenBoxes[i - 1].b) <= 3) item.__splitSub = true;
+      }
+      slices.forEach(s => {
+        const sm = (s.a + s.b) / 2;
+        if (sm >= bx.a && sm <= bx.b) s.claimedBy = item;
+      });
+    }
+    if (grp.length > usedK) {
+      for (let i = usedK; i < grp.length; i++) grp[i].__hidden = true;
+      grp[usedK - 1].__badgeExtra = (grp[usedK - 1].__badgeExtra || 0) + (grp.length - usedK);
+    }
+  });
+}
+
 function updateWeekBar() {
   const mon = weekStartFor(state.weekOffset);
   const tw = teachingWeekOf(state.weekOffset);
@@ -1696,9 +2670,9 @@ function buildWeekPane(offset) {
     box.innerHTML = `<div class="card empty" style="padding:32px 18px 26px">
       <span class="big">📚</span>
       还没有课表
-      <div class="muted" style="margin-top:6px">从学校门户自动导入，或先加载示例数据体验新功能</div>
+      <div class="muted" style="margin-top:6px">可在「设置」最顶端登录一键导入，或先加载示例数据体验</div>
       <div style="display:flex;gap:10px;margin-top:18px">
-        <button class="btn primary" id="empty-import">从门户导入</button>
+        <button class="btn primary" id="empty-go-settings">前往设置登录</button>
         <button class="btn" id="empty-add">手动添加</button>
       </div>
       <div style="margin-top:10px">
@@ -1709,7 +2683,29 @@ function buildWeekPane(offset) {
     return pane;
   }
 
-  // 按真实钟点排版：每节 57px 格子，午休 / 晚饭压成 20px 细带
+  const ROW_H = 57, GAP_H = 20, GRID_GAP = 2, MIN_BLOCK_H = 26, MIN_TEXT_H = 38;
+  const maxP = data.periods.length || 12;
+  const weekStartStr = ymd(mon), weekEndStr = ymd(addDays(mon, 6));
+  const rawWeekItems = data.courses
+    .filter(c => courseInWeek(c, weekStartStr, weekEndStr))
+    .map((c, idx) => Object.assign({}, c, {
+      __uid: 'w' + idx + '_' + (c.id || idx),
+      __end: Math.min(maxP, Math.max(c.start, c.start + c.span - 1))
+    }))
+    .concat(agendaItems.map((c, idx) => Object.assign({}, c, {
+      __uid: 'a' + idx + '_' + (c.id || idx),
+      __end: Math.min(maxP, Math.max(c.start, c.start + c.span - 1))
+    })));
+
+  let maxLateMin = 0;
+  rawWeekItems.forEach(c => {
+    if (c.exactEnd && /^\d{1,2}:\d{2}$/.test(c.exactEnd)) {
+      const em = hm2min(c.exactEnd);
+      if (em > maxLateMin) maxLateMin = em;
+    }
+  });
+
+  // 按真实钟点排版：每节 57px 格子，午休 / 晚饭压成 20px 细带；若有晚于末节结束的日程（如 22:40）自动追加比例尾带
   const rows = [];
   data.periods.forEach((p, i) => {
     if (i > 0) {
@@ -1721,9 +2717,14 @@ function buildWeekPane(offset) {
   const rowOf = {};
   rows.forEach((r, i) => { if (r.p) rowOf[r.p.n] = i + 1; });
 
+  const tl = createWeekTimeline(data.periods, rows, ROW_H, GAP_H, GRID_GAP, maxLateMin);
+  const trackHeights = rows.map(r => (r.gap ? GAP_H + 'px' : ROW_H + 'px'));
+  if (tl.tailTrackH > 0) trackHeights.push(tl.tailTrackH + 'px');
+  const totalTracks = trackHeights.length;
+
   const g = document.createElement('div');
   g.className = 'grid';
-  g.style.gridTemplateRows = rows.map(r => (r.gap ? '20px' : '57px')).join(' ');
+  g.style.gridTemplateRows = trackHeights.join(' ');
 
   rows.forEach((r, i) => {
     if (r.gap) {
@@ -1748,121 +2749,195 @@ function buildWeekPane(offset) {
     g.appendChild(t);
   });
 
-  const weekStartStr = ymd(mon), weekEndStr = ymd(addDays(mon, 6));
-  // 浅拷贝本页课程项，避免三页预渲染时互相覆盖 __group / __n 闭包属性
-  const weekItems = data.courses
-    .filter(c => courseInWeek(c, weekStartStr, weekEndStr))
-    .map(c => Object.assign({}, c))
-    .concat(agendaItems);
+  // 为所有课程与精确时间项（日程/考试）计算统一连续纵轴像素区间 [__yTop, __yBot]
+  const weekItems = [];
+  rawWeekItems.forEach(c => {
+    const hasExact = !!(c.exactStart && /^\d{1,2}:\d{2}$/.test(c.exactStart));
+    let yTop, yBot;
+    if (hasExact) {
+      const sM = hm2min(c.exactStart);
+      const eM = (c.exactEnd && /^\d{1,2}:\d{2}$/.test(c.exactEnd) && hm2min(c.exactEnd) > sM)
+        ? hm2min(c.exactEnd) : (sM + 45);
+      yTop = tl.timeToY(sM);
+      yBot = Math.max(yTop + MIN_BLOCK_H, tl.timeToY(eM));
+      if (yBot > tl.totalH) {
+        yBot = tl.totalH;
+        yTop = Math.max(0, Math.min(yTop, yBot - MIN_BLOCK_H));
+      }
+      c.__durMin = eM - sM;
+    } else {
+      if (tl.pTop[c.start] === undefined || tl.pBot[c.__end] === undefined) return;
+      yTop = tl.pTop[c.start];
+      yBot = tl.pBot[c.__end];
+      const r0 = periodRange(c.start, c.span);
+      c.__durMin = hm2min(r0.e) - hm2min(r0.s);
+    }
+    c.__yTop = yTop;
+    c.__yBot = yBot;
+    weekItems.push(c);
+  });
 
   let shownCount = 0;
   const byDay = {};
   weekItems.forEach(c => { (byDay[c.day] = byDay[c.day] || []).push(c); });
 
   Object.keys(byDay).forEach(function (day) {
-    const list = byDay[day].sort((a, b) => a.start - b.start || b.span - a.span);
-    let cluster = [], clusterEnd = -1, lanes = [];
+    const list = byDay[day].sort((a, b) => a.__yTop - b.__yTop || (b.__yBot - b.__yTop) - (a.__yBot - a.__yTop));
+    let cluster = [], clusterMaxY = -1;
     const flush = function () {
       if (!cluster.length) return;
-      const L = lanes.length;
-      const groupRefs = cluster.map(c => ({
-        kind: c.fromExam ? 'exam' : (c.fromAgenda ? 'agenda' : 'course'),
-        id: c.fromExam ? c.examId : (c.fromAgenda ? c.eventId : c.id),
-        date: ymd(addDays(mon, (c.day || 1) - 1))
-      }));
-      // 仅当「起始节次相同」时文字位置重合，才合并显示为「xxx 等n个」
-      const byStart = {};
-      cluster.forEach(c => { (byStart[c.start] = byStart[c.start] || []).push(c); });
-      Object.keys(byStart).forEach(function (k) {
-        const grp = byStart[k];
-        let top = grp[grp.length - 1];
-        for (let i = grp.length - 1; i >= 0; i--) {
-          if (grp[i].fromExam || grp[i].custom || grp[i].fromAgenda) { top = grp[i]; break; }
-        }
-        grp.forEach(c => { c.__n = grp.length; c.__isTop = (c === top); });
-      });
-      cluster.forEach(c => {
-        c.__lanes = L;
-        c.__group = groupRefs;
-      });
+      allocateClusterTextZonesY(cluster, MIN_TEXT_H);
       cluster = [];
-      lanes = [];
     };
     list.forEach(function (c) {
-      const end = c.start + c.span - 1;
-      if (cluster.length && c.start > clusterEnd) flush();
-      if (!cluster.length) clusterEnd = -1;
-      clusterEnd = Math.max(clusterEnd, end);
-      let lane = -1;
-      for (let i = 0; i < lanes.length; i++) {
-        if (lanes[i].end < c.start) { lane = i; break; }
-      }
-      if (lane === -1) { lane = lanes.length; lanes.push({ end }); }
-      lanes[lane].end = Math.max(lanes[lane].end, end);
-      c.__lane = lane;
+      // 仅当两块在纵轴上实质交叠 > 1.5px 时归为重叠簇（前后首尾相接如 19:00-20:00 与 20:00-21:00 互不冲突）
+      if (cluster.length && c.__yTop >= clusterMaxY - 1.5) flush();
+      if (!cluster.length) clusterMaxY = -1;
+      clusterMaxY = Math.max(clusterMaxY, c.__yBot);
       cluster.push(c);
     });
     flush();
   });
 
+  const domByUid = {};
+  const spanAllRows = `1 / span ${totalTracks}`;
+
+  // 第 1 层 & 第 2 层：底层全跨度比例混色色块（.course-bg） + 顶层专属净空像素区文字盒（.course-fg）
   weekItems.forEach(c => {
     shownCount++;
-    const startRow = rowOf[c.start];
-    const lastN = Math.min(c.start + c.span - 1, data.periods.length);
-    const endRow = rowOf[lastN];
-    if (!startRow || !endRow) return;
-    const span = endRow - startRow + 1;
     const r0 = periodRange(c.start, c.span);
-    const dur = hm2min(r0.e) - hm2min(r0.s);
+    const dur = c.__durMin || (hm2min(r0.e) - hm2min(r0.s));
     const h = courseHue(c);
     const cellDate = ymd(addDays(mon, (c.day || 1) - 1));
     const isDone = c.fromAgenda
       ? isEventDoneOn({ doneDates: c.doneDates }, cellDate)
       : (c.custom && isCourseDoneOn(c, cellDate));
-
-    const el = document.createElement('div');
     const isExamTask = !!(c.fromExam || c.examTaskId);
-    el.className = 'course' +
-      (span <= 1 ? ' short' : '') +
+
+    const bgEl = document.createElement('div');
+    bgEl.className = 'course-bg' +
       (c.custom ? ' custom' : '') +
       (c.fromAgenda ? ' from-agenda' : '') +
       (isExamTask ? ' from-exam' : '') +
       (isDone ? ' is-done' : '');
-    el.style.setProperty('--h', h);
-    el.style.gridColumn = c.day + 1;
-    el.style.gridRow = `${startRow} / span ${span}`;
-    if (isExamTask) el.style.zIndex = '22';
-    else if (c.custom || c.fromAgenda) el.style.zIndex = '20';
-    const merged = c.__n > 1;
-    if (merged) {
-      el.classList.add('stacked');
-      if (!c.__isTop) el.classList.add('mute');
+    bgEl.style.setProperty('--h', h);
+    bgEl.style.gridColumn = c.day + 1;
+    bgEl.style.gridRow = spanAllRows;
+    bgEl.style.alignSelf = 'start';
+    bgEl.style.marginTop = c.__yTop.toFixed(1) + 'px';
+    bgEl.style.height = Math.max(16, c.__yBot - c.__yTop).toFixed(1) + 'px';
+    g.appendChild(bgEl);
+
+    let fgEl = null;
+    if (!c.__hidden) {
+      const tyTop = c.__textYTop !== undefined ? c.__textYTop : c.__yTop;
+      const tyBot = c.__textYBot !== undefined ? c.__textYBot : c.__yBot;
+      const textH = Math.max(16, tyBot - tyTop);
+      const isTinyZone = textH < 44;
+      const isShortZone = textH < 78;
+
+      fgEl = document.createElement('div');
+      fgEl.className = 'course-fg' +
+        (isShortZone ? ' short' : '') +
+        (isTinyZone ? ' tiny' : '') +
+        (isDone ? ' is-done' : '') +
+        (c.__splitSub ? ' split-sub' : '');
+      fgEl.style.setProperty('--h', h);
+      fgEl.style.gridColumn = c.day + 1;
+      fgEl.style.gridRow = spanAllRows;
+      fgEl.style.alignSelf = 'start';
+      fgEl.style.marginTop = tyTop.toFixed(1) + 'px';
+      fgEl.style.height = textH.toFixed(1) + 'px';
+
+      let tagHtml = '';
+      if (isDone) tagHtml = '<span class="ctag done-tag">✓ 完成</span>';
+      else if (isExamTask) tagHtml = '<span class="ctag exam-tag">考试</span>';
+      else if (c.fromAgenda) tagHtml = '<span class="ctag agenda-tag">日程</span>';
+      else if (c.custom) tagHtml = '<span class="ctag">任务</span>';
+
+      const moreHtml = c.__badgeExtra > 0 ? `<span class="cmore">+${c.__badgeExtra}</span>` : '';
+      const rawEnd = c.hideEndLabel ? '' : (c.exactEnd || ((c.fromExam && c.examId)
+        ? ((data.exams.find(x => x.id === c.examId) || {}).end || r0.e)
+        : r0.e));
+      // 若文字净空区早于色块真实底边提前收束（下方让给了混色重叠带），加 ~ 前缀提示延续至该时刻
+      const endLabel = (tyBot < c.__yBot - 3 && rawEnd) ? `~${rawEnd}` : rawEnd;
+      const dotHtml = c.__splitGroup ? '<i class="csdot"></i>' : '';
+
+      const badgesHtml = tagHtml + moreHtml;
+      if (isShortZone) {
+        fgEl.innerHTML = `<div class="cbody"><div class="cname">${dotHtml}${esc(c.name)}</div>` +
+          (c.room ? `<div class="croom">${esc(c.room)}</div>` : '') +
+          `</div><div class="cfoot">${badgesHtml}${endLabel ? `<span class="cend">${esc(endLabel)}</span>` : ''}</div>`;
+      } else {
+        fgEl.innerHTML = `<div class="cbody"><div class="cname">${dotHtml}${esc(c.name)}</div>` +
+          (c.room ? `<div class="croom">${esc(c.room)}</div>` : '') +
+          (textH >= 148 && !isExamTask ? `<div class="cdur">${dur} 分钟</div>` : '') +
+          (badgesHtml ? `<div class="ctags">${badgesHtml}</div>` : '') +
+          `</div>${endLabel ? `<div class="cend">${esc(endLabel)}</div>` : ''}`;
+      }
+      g.appendChild(fgEl);
     }
-    el.dataset.id = c.id;
-    const shownName = (merged && c.__isTop) ? `${c.name} 等${c.__n}个` : c.name;
-    let tagHtml = '';
-    if (isDone) tagHtml = '<div class="ctag done-tag">✓ 完成</div>';
-    else if (isExamTask) tagHtml = '<div class="ctag exam-tag">考试</div>';
-    else if (c.fromAgenda) tagHtml = '<div class="ctag agenda-tag">日程</div>';
-    else if (c.custom) tagHtml = '<div class="ctag">任务</div>';
+    domByUid[c.__uid] = { bgEl, fgEl };
+  });
 
-    const endLabel = c.exactEnd || ((c.fromExam && c.examId)
-      ? ((data.exams.find(x => x.id === c.examId) || {}).end || r0.e)
-      : r0.e);
-    el.innerHTML = `<div class="cbody"><div class="cname">${esc(shownName)}</div>` +
-      (c.room ? `<div class="croom">${esc(c.room)}</div>` : '') +
-      (span >= 3 && !isExamTask ? `<div class="cdur">${dur} 分钟</div>` : '') +
-      tagHtml +
-      `</div><div class="cend">${esc(endLabel)}</div>`;
+  // 第 3 层：按连续纵轴实际混色与否切分独立像素热区——点单课纯净处直接开对应项，点双色混合处弹多卡并列对比
+  Object.keys(byDay).forEach(function (dayKey) {
+    const dayNum = +dayKey;
+    const list = byDay[dayKey];
+    if (!list || !list.length) return;
+    const cellDate = ymd(addDays(mon, dayNum - 1));
+    const slices = buildDayAtomicSlices(list).filter(sl => sl.count > 0);
 
-    el.addEventListener('click', () => {
-      if (window.__lastSwipe && Date.now() - window.__lastSwipe < 350) return;
-      if (c.__group && c.__group.length > 1) openGroupDetail(c.__group);
-      else if (c.fromExam) openExamDetail(c.examId);
-      else if (c.fromAgenda) openEventDetail(c.eventId, cellDate);
-      else openCourseDetail(c.id, cellDate);
+    let segTop = -1, segBot = -1, segSig = '', segItems = null;
+    const emitHitSeg = function () {
+      if (segTop < 0 || !segItems || !segItems.length || (segBot - segTop) < 3) return;
+      const itemsSnap = segItems.slice();
+      const hit = document.createElement('div');
+      hit.className = 'course-hit';
+      hit.style.gridColumn = dayNum + 1;
+      hit.style.gridRow = spanAllRows;
+      hit.style.alignSelf = 'start';
+      hit.style.marginTop = segTop.toFixed(1) + 'px';
+      hit.style.height = (segBot - segTop).toFixed(1) + 'px';
+
+      const setPress = function (on) {
+        itemsSnap.forEach(it => {
+          const dom = domByUid[it.__uid];
+          if (!dom) return;
+          if (dom.bgEl) dom.bgEl.classList.toggle('pressing', on);
+          if (dom.fgEl) dom.fgEl.classList.toggle('pressing', on);
+        });
+      };
+      hit.addEventListener('pointerdown', () => setPress(true), { passive: true });
+      hit.addEventListener('pointerup', () => setPress(false), { passive: true });
+      hit.addEventListener('pointercancel', () => setPress(false), { passive: true });
+      hit.addEventListener('pointerleave', () => setPress(false), { passive: true });
+
+      hit.addEventListener('click', () => {
+        setPress(false);
+        if (window.__lastSwipe && Date.now() - window.__lastSwipe < 350) return;
+        if (itemsSnap.length === 1) {
+          openSingleWeekItem(itemsSnap[0], cellDate);
+        } else {
+          openGroupDetail(itemsSnap.map(it => weekItemRef(it, cellDate)));
+        }
+      });
+      g.appendChild(hit);
+    };
+
+    slices.forEach(sl => {
+      const sig = sl.active.map(x => x.__uid).join('|');
+      if (segTop >= 0 && sig === segSig && Math.abs(sl.a - segBot) <= 1.5) {
+        segBot = sl.b;
+      } else {
+        if (segTop >= 0) emitHitSeg();
+        segTop = sl.a;
+        segBot = sl.b;
+        segSig = sig;
+        segItems = sl.active;
+      }
     });
-    g.appendChild(el);
+    if (segTop >= 0) emitHitSeg();
   });
 
   const dated = data.courses.filter(c => c.dates && c.dates.length);
@@ -1879,7 +2954,8 @@ function buildWeekPane(offset) {
     const line = document.createElement('div');
     line.className = 'nowrow';
     line.title = '现在';
-    line.__rowOf = rowOf;
+    line.__tl = tl;
+    line.__spanAll = spanAllRows;
     g.appendChild(line);
     placeNowLine(line);
     nowLineEl = line;
@@ -1889,6 +2965,10 @@ function buildWeekPane(offset) {
   const hint = document.createElement('div');
   hint.className = 'pullhint';
   hint.textContent = '↑ 上滑查看本周我的任务';
+  hint.addEventListener('click', function () {
+    if (window.__lastSwipe && Date.now() - window.__lastSwipe < 350) return;
+    openTaskSheet();
+  });
   pane.appendChild(hint);
   return pane;
 }
@@ -1941,15 +3021,14 @@ let nowLineEl = null;
 let nowTimer = null;
 
 function placeNowLine(line) {
-  if (!line || !line.__rowOf) return;
+  if (!line || !line.__tl || !data.periods.length) return;
   const t = nowMin();
-  const idx = data.periods.findIndex(p => t >= hm2min(p.s) && t <= hm2min(p.e));
-  if (idx < 0) { line.style.display = 'none'; return; }
-  const p = data.periods[idx];
-  const frac = (t - hm2min(p.s)) / Math.max(1, hm2min(p.e) - hm2min(p.s));
+  const firstS = hm2min(data.periods[0].s);
+  const lastE = Math.max(hm2min(data.periods[data.periods.length - 1].e), line.__tl.lastEndMin || 0);
+  if (t < firstS || t > lastE) { line.style.display = 'none'; return; }
   line.style.display = '';
-  line.style.gridRow = line.__rowOf[p.n];
-  line.style.marginTop = (frac * 57).toFixed(1) + 'px';
+  line.style.gridRow = line.__spanAll || '1 / -1';
+  line.style.marginTop = line.__tl.timeToY(t).toFixed(1) + 'px';
 }
 
 function tickNowLine() {
@@ -2098,78 +3177,208 @@ function renderTaskSheet() {
     titleEl.textContent = '我的任务 · ' + (tw ? `第 ${tw} 周` : (state.weekOffset === 0 ? '本周' : `${mon.getMonth() + 1}/${mon.getDate()}周`));
   }
 
-  const tasks = data.courses.filter(c => c.custom && courseInWeek(c, wStart, wEnd));
+  const courseTasks = data.courses.filter(c => c.custom && courseInWeek(c, wStart, wEnd));
+  const agendaTasks = agendaEventsForWeek(mon);
+  const rawTasks = courseTasks.concat(agendaTasks);
+
+  const allDayEvents = [];
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(mon, i);
+    const ds = ymd(d);
+    (data.events || []).forEach(ev => {
+      if (ev.start && /^\d{1,2}:\d{2}$/.test(ev.start)) return;
+      if (eventOnDate(ev, d)) {
+        allDayEvents.push({ ev, ds, day: i + 1 });
+      }
+    });
+  }
+
   const body = $('#tsBody');
-  if (!tasks.length) {
-    body.innerHTML = '<div class="empty" style="padding:24px 0">这一周还没有自建任务<br>' +
-      '<span class="muted">点右上角「新建」添加作业、自习或实验安排</span></div>';
+  if (!rawTasks.length && !allDayEvents.length) {
+    body.innerHTML = '<div class="empty" style="padding:24px 0">这一周还没有自建任务或日程<br>' +
+      '<span class="muted">点右上角「新建」添加自建课程或个人日程</span></div>';
     return;
   }
 
-  const ROW_H = 26, GAP_H = 8, HEAD_H = 18, GAP = 2;
-  const rows = [];
-  data.periods.forEach((p, i) => {
-    if (i > 0) {
-      const gap = hm2min(p.s) - hm2min(data.periods[i - 1].e);
-      if (gap >= 60) rows.push({ gap: gap >= 100 ? '午休' : '晚饭' });
-    }
-    rows.push({ p });
-  });
-
-  const heights = [HEAD_H].concat(rows.map(r => r.gap ? GAP_H : ROW_H));
-  const rowOf = {};
-  rows.forEach((r, i) => { if (r.p) rowOf[r.p.n] = i + 2; });
-  const yTopOfRow = function (row) {
-    let y = 0;
-    for (let i = 0; i < row - 1; i++) y += heights[i] + GAP;
-    return y;
-  };
-
-  const parts = ['<div class="miniwrap"><div class="minigrid" style="grid-template-rows:' +
-    heights.map(h => h + 'px').join(' ') + '">'];
-  parts.push('<div class="minisp"></div>' +
-    WEEK_CN.map((w, i) => `<div class="miniday" style="grid-row:1;grid-column:${i + 2}">${w}</div>`).join(''));
-  for (let d = 2; d <= 8; d++) {
-    parts.push(`<div class="minivline" style="grid-column:${d};grid-row:1 / -1"></div>`);
+  const parts = [];
+  if (allDayEvents.length) {
+    parts.push('<div class="ts-allday">');
+    allDayEvents.forEach(x => {
+      const done = isEventDoneOn(x.ev, x.ds);
+      parts.push(`<div class="ts-ad-item${done ? ' is-done' : ''}" data-tevdetail="${esc(x.ev.id)}" data-tdate="${esc(x.ds)}">
+        <span class="ts-ad-day">周${WEEK_CN[x.day - 1]} · 全天</span>
+        <span class="ts-ad-title">${done ? '✓ ' : '[日] '}${esc(x.ev.title)}</span>
+        ${x.ev.note ? `<span class="ts-ad-note">${esc(x.ev.note)}</span>` : ''}
+      </div>`);
+    });
+    parts.push('</div>');
   }
-  rows.forEach((r, i) => {
-    if (r.gap) parts.push(`<div class="minigap" style="grid-row:${i + 2}">${r.gap}</div>`);
-    else parts.push(`<div class="minip" style="grid-row:${i + 2}">${r.p.n}</div>`);
-  });
-  tasks.forEach(c => {
-    const last = Math.min(c.start + c.span - 1, data.periods.length);
-    const rs = rowOf[c.start], re = rowOf[last];
-    if (!rs || !re) return;
-    const r0 = periodRange(c.start, c.span);
-    const timeTxt = (c.exactStart && c.exactEnd) ? `${c.exactStart}–${c.exactEnd}` : `${r0.s}–${r0.e}`;
-    const ds = ymd(addDays(mon, (c.day || 1) - 1));
-    const done = isCourseDoneOn(c, ds);
-    parts.push(`<div class="minib${done ? ' is-done' : ''}" data-tdetail="${c.id}" data-tdate="${ds}"
-      style="--h:${courseHue(c)};grid-column:${c.day + 1};grid-row:${rs}/span ${re - rs + 1}">
-      <div class="mb-n">${done ? '✓ ' : (c.examTaskId ? '[考] ' : '')}${esc(c.name)}</div>
-      <div class="mb-t">${esc(timeTxt)}</div>
-      ${c.room ? `<div class="mb-r">${esc(c.examRoom || c.room)}</div>` : ''}
-    </div>`);
-  });
-  parts.push('</div>');
 
-  // 仅在浏览本周时显示当前时间红线
-  if (state.weekOffset === 0) {
-    const t = nowMin();
-    let lineY = null;
-    for (let i = 0; i < data.periods.length; i++) {
-      const p = data.periods[i];
-      const s0 = hm2min(p.s), e0 = hm2min(p.e);
-      if (t >= s0 && t <= e0) {
-        const row = rowOf[p.n];
-        lineY = yTopOfRow(row) + (t - s0) / Math.max(1, e0 - s0) * ROW_H;
-        break;
+  if (rawTasks.length) {
+    const ROW_H = 26, GAP_H = 8, HEAD_H = 18, GAP = 2, MIN_MINI_H = 15;
+    let maxTaskLateMin = 0;
+    rawTasks.forEach(c => {
+      if (c.exactEnd && /^\d{1,2}:\d{2}$/.test(c.exactEnd)) {
+        const em = hm2min(c.exactEnd);
+        if (em > maxTaskLateMin) maxTaskLateMin = em;
+      }
+    });
+    const rows = [];
+    data.periods.forEach((p, i) => {
+      if (i > 0) {
+        const gap = hm2min(p.s) - hm2min(data.periods[i - 1].e);
+        if (gap >= 60) rows.push({ gap: gap >= 100 ? '午休' : '晚饭' });
+      }
+      rows.push({ p });
+    });
+
+    const miniTl = createWeekTimeline(data.periods, rows, ROW_H, GAP_H, GAP, maxTaskLateMin);
+    const heights = [HEAD_H].concat(rows.map(r => r.gap ? GAP_H : ROW_H));
+    if (miniTl.tailTrackH > 0) heights.push(miniTl.tailTrackH);
+    const totalMiniTracks = heights.length;
+    const miniOffsetTop = HEAD_H + GAP;
+    const spanMiniRows = `2 / span ${totalMiniTracks - 1}`;
+
+    const miniItems = [];
+    rawTasks.forEach((src, idx) => {
+      const c = Object.assign({}, src, { __uid: 'mt_' + idx });
+      const last = Math.min(c.start + c.span - 1, data.periods.length);
+      let yTop, yBot;
+      if (c.exactStart && /^\d{1,2}:\d{2}$/.test(c.exactStart)) {
+        const sM = hm2min(c.exactStart);
+        const eM = (c.exactEnd && /^\d{1,2}:\d{2}$/.test(c.exactEnd) && hm2min(c.exactEnd) > sM) ? hm2min(c.exactEnd) : (sM + 45);
+        yTop = miniTl.timeToY(sM);
+        yBot = Math.max(yTop + MIN_MINI_H, miniTl.timeToY(eM));
+        if (yBot > miniTl.totalH) {
+          yBot = miniTl.totalH;
+          yTop = Math.max(0, Math.min(yTop, yBot - MIN_MINI_H));
+        }
+      } else {
+        if (miniTl.pTop[c.start] === undefined || miniTl.pBot[last] === undefined) return;
+        yTop = miniTl.pTop[c.start];
+        yBot = miniTl.pBot[last];
+      }
+      c.__yTop = yTop;
+      c.__yBot = yBot;
+      miniItems.push(c);
+    });
+
+    const miniByDay = {};
+    miniItems.forEach(c => { (miniByDay[c.day] = miniByDay[c.day] || []).push(c); });
+    Object.keys(miniByDay).forEach(day => {
+      const list = miniByDay[day].sort((a, b) => a.__yTop - b.__yTop || (b.__yBot - b.__yTop) - (a.__yBot - a.__yTop));
+      let cluster = [], clusterMaxY = -1;
+      const flush = () => {
+        if (!cluster.length) return;
+        allocateClusterTextZonesY(cluster, 14);
+        cluster = [];
+      };
+      list.forEach(c => {
+        if (cluster.length && c.__yTop >= clusterMaxY - 1.5) flush();
+        if (!cluster.length) clusterMaxY = -1;
+        clusterMaxY = Math.max(clusterMaxY, c.__yBot);
+        cluster.push(c);
+      });
+      flush();
+    });
+
+    parts.push('<div class="miniwrap"><div class="minigrid" style="grid-template-rows:' +
+      heights.map(h => h + 'px').join(' ') + '">');
+    parts.push('<div class="minisp"></div>' +
+      WEEK_CN.map((w, i) => `<div class="miniday" style="grid-row:1;grid-column:${i + 2}">${w}</div>`).join(''));
+    for (let d = 2; d <= 8; d++) {
+      parts.push(`<div class="minivline" style="grid-column:${d};grid-row:1 / span ${totalMiniTracks}"></div>`);
+    }
+    rows.forEach((r, i) => {
+      if (r.gap) parts.push(`<div class="minigap" style="grid-row:${i + 2}">${r.gap}</div>`);
+      else parts.push(`<div class="minip" style="grid-row:${i + 2}">${r.p.n}</div>`);
+    });
+
+    miniItems.forEach(c => {
+      const r0 = periodRange(c.start, c.span);
+      const timeTxt = (c.fromAgenda && c.hideEndLabel)
+        ? c.exactStart
+        : ((c.exactStart && c.exactEnd) ? `${c.exactStart}–${c.exactEnd}` : `${r0.s}–${r0.e}`);
+      const ds = c.eventDate || ymd(addDays(mon, (c.day || 1) - 1));
+      const done = c.fromAgenda
+        ? isEventDoneOn({ doneDates: c.doneDates }, ds)
+        : isCourseDoneOn(c, ds);
+      const isExam = !!(c.fromExam || c.examTaskId);
+      const h = courseHue(c);
+      const modCls = (c.fromAgenda ? ' from-agenda' : '') + (isExam ? ' from-exam' : '') + (done ? ' is-done' : '');
+
+      parts.push(`<div class="minib${modCls}" style="--h:${h};grid-column:${c.day + 1};grid-row:${spanMiniRows};align-self:start;margin-top:${c.__yTop.toFixed(1)}px;height:${Math.max(14, c.__yBot - c.__yTop).toFixed(1)}px"></div>`);
+
+      if (!c.__hidden) {
+        const tyTop = c.__textYTop !== undefined ? c.__textYTop : c.__yTop;
+        const tyBot = c.__textYBot !== undefined ? c.__textYBot : c.__yBot;
+        const textH = Math.max(14, tyBot - tyTop);
+        const subRoom = c.fromAgenda ? (c.note || '') : (c.examRoom || c.room || '');
+        const prefix = done ? '✓ ' : (isExam ? '[考] ' : (c.fromAgenda ? '[日] ' : ''));
+        const extraTxt = c.__badgeExtra > 0 ? ` +${c.__badgeExtra}` : '';
+        parts.push(`<div class="minib-fg${done ? ' is-done' : ''}${c.__splitSub ? ' split-sub' : ''}" style="--h:${h};grid-column:${c.day + 1};grid-row:${spanMiniRows};align-self:start;margin-top:${tyTop.toFixed(1)}px;height:${textH.toFixed(1)}px">
+          <div class="mb-n">${c.__splitGroup ? '<i class="csdot"></i>' : ''}${prefix}${esc(c.name)}${extraTxt}</div>
+          ${textH >= 23 ? `<div class="mb-t">${esc(timeTxt)}</div>` : ''}
+          ${(textH >= 36 && subRoom) ? `<div class="mb-r">${esc(subRoom)}</div>` : ''}
+        </div>`);
+      }
+    });
+
+    Object.keys(miniByDay).forEach(dayKey => {
+      const dayNum = +dayKey;
+      const list = miniByDay[dayKey];
+      if (!list || !list.length) return;
+      const cellDate = ymd(addDays(mon, dayNum - 1));
+      const slices = buildDayAtomicSlices(list).filter(sl => sl.count > 0);
+      let segTop = -1, segBot = -1, segSig = '', segItems = null;
+      const emitMiniHit = () => {
+        if (segTop < 0 || !segItems || !segItems.length || (segBot - segTop) < 3) return;
+        let attr = '';
+        if (segItems.length === 1) {
+          const it = segItems[0];
+          const ds = it.eventDate || cellDate;
+          attr = it.fromAgenda
+            ? `data-tevdetail="${esc(it.eventId)}" data-tdate="${esc(ds)}"`
+            : `data-tdetail="${esc(it.id)}" data-tdate="${esc(ds)}"`;
+        } else {
+          const refs = segItems.map(it => it.fromAgenda
+            ? { kind: 'agenda', id: it.eventId, date: it.eventDate || cellDate }
+            : { kind: 'course', id: it.id, date: cellDate });
+          attr = `data-tgroup="${esc(JSON.stringify(refs))}"`;
+        }
+        parts.push(`<div class="minib-hit" ${attr} style="grid-column:${dayNum + 1};grid-row:${spanMiniRows};align-self:start;margin-top:${segTop.toFixed(1)}px;height:${(segBot - segTop).toFixed(1)}px"></div>`);
+      };
+      slices.forEach(sl => {
+        const sig = sl.active.map(it => it.__uid).join('|');
+        if (segTop >= 0 && sig === segSig && Math.abs(sl.a - segBot) <= 1.5) {
+          segBot = sl.b;
+        } else {
+          if (segTop >= 0) emitMiniHit();
+          segTop = sl.a;
+          segBot = sl.b;
+          segSig = sig;
+          segItems = sl.active;
+        }
+      });
+      if (segTop >= 0) emitMiniHit();
+    });
+
+    parts.push('</div>');
+
+    // 仅在浏览本周时显示当前时间红线
+    if (state.weekOffset === 0 && data.periods.length) {
+      const t = nowMin();
+      const firstS = hm2min(data.periods[0].s);
+      const lastE = Math.max(hm2min(data.periods[data.periods.length - 1].e), miniTl.lastEndMin || 0);
+      if (t >= firstS && t <= lastE) {
+        const lineY = miniOffsetTop + miniTl.timeToY(t);
+        parts.push(`<div class="mininow" style="top:${lineY.toFixed(1)}px"></div>`);
       }
     }
-    if (lineY !== null) parts.push(`<div class="mininow" style="top:${lineY.toFixed(1)}px"></div>`);
+    parts.push('</div>');
   }
-  parts.push('</div>');
-  parts.push('<div class="muted" style="text-align:center;font-size:11px;margin-top:10px">点任务色块可标记完成或编辑</div>');
+
+  parts.push('<div class="muted" style="text-align:center;font-size:11px;margin-top:10px">点任务或日程色块可标记完成或编辑</div>');
   body.innerHTML = parts.join('');
 }
 
@@ -2201,12 +3410,15 @@ function closeTaskSheet() {
 function initTaskSheet() {
   const stage = $('#weekStage');
   const sheet = $('#taskSheet');
-  let sy = 0, sx = 0, dy = 0, dragging = false, axis = null;
-  const atBottom = () => (window.innerHeight + window.scrollY) >= (document.body.scrollHeight - 4);
+  let sy = 0, sx = 0, dy = 0, dragging = false, axis = null, dragRendered = false;
+  const atBottom = () => {
+    const docH = Math.max(document.documentElement.scrollHeight || 0, document.body.scrollHeight || 0);
+    return (window.innerHeight + window.scrollY) >= (docH - 12);
+  };
 
   stage.addEventListener('touchstart', function (e) {
     if (e.touches.length !== 1 || taskSheetOpen) { dragging = false; return; }
-    dragging = true; axis = null;
+    dragging = true; axis = null; dragRendered = false;
     sx = e.touches[0].clientX;
     sy = e.touches[0].clientY;
     dy = 0;
@@ -2221,6 +3433,10 @@ function initTaskSheet() {
       axis = Math.abs(my) >= Math.abs(mx) ? 'y' : 'x';
     }
     if (axis !== 'y' || my >= 0 || !atBottom()) return;
+    if (!dragRendered) {
+      dragRendered = true;
+      renderTaskSheet();
+    }
     dy = my;
     const lift = Math.min(window.innerHeight * 0.28, (-dy) * 0.45);
     sheet.classList.add('dragging');
@@ -2449,6 +3665,7 @@ function renderToday() {
       const done = isEventDoneOn(e, ds);
       return `<div class="rowitem${done ? ' is-done' : ''}">
         <div class="timebox"><b>${esc(e.start || '全天')}</b>${esc(e.end || '')}</div>
+        <div class="barwrap agenda-bar"></div>
         <div class="rowmain" data-ev-edit="${e.id}" style="cursor:pointer">
           <div class="rowtitle">${esc(e.title)}</div>
           ${e.note ? `<div class="rowmeta">${esc(e.note)}</div>` : ''}
@@ -2458,26 +3675,6 @@ function renderToday() {
     }).join('') + `</div>`;
   }
 
-  if (upcomingExams.length) {
-    html += `<div class="section-label" style="display:flex;justify-content:space-between;align-items:center">
-      <span>近期考试预告（近60天）</span>
-      <button style="color:var(--accent);font-size:12px;font-weight:500" id="today-go-exams">全部考试 ›</button>
-    </div>
-    <div class="card">` + upcomingExams.slice(0, 3).map(({ ex, st }) => {
-      const dObj = parseYmd(ex.date);
-      const wd = WEEK_CN[(dObj.getDay() + 6) % 7];
-      const badge = examCampusBadgeHtml(ex.examCampus);
-      return `<div class="rowitem" data-exam-detail="${esc(ex.id)}" style="cursor:pointer">
-        <div class="timebox"><b>${esc(ex.date.slice(5).replace('-', '/'))}</b>周${wd}</div>
-        <div class="barwrap" style="--h:4"></div>
-        <div class="rowmain">
-          <div class="rowtitle">${esc(ex.name)}</div>
-          <div class="rowmeta" style="display:flex;align-items:center;gap:5px;flex-wrap:wrap"><span>${esc(ex.start || '')}${ex.end ? '–' + esc(ex.end) : ''}</span>${badge}<span>${esc(ex.room || '考场待定')}</span></div>
-        </div>
-        <span class="exam-cd ${st.cls}" style="align-self:center">${esc(st.label)}</span>
-      </div>`;
-    }).join('') + `</div>`;
-  }
   $('#todayBody').innerHTML = html;
 }
 
@@ -2586,28 +3783,30 @@ function normalizeJwxtExams(payload) {
 
 function applyImportedExams(rawText, options = {}) {
   const silent = !!options.silent;
+  const quiet = !!options.quiet;
+  const stayOnTab = !!options.stayOnTab;
   state.examSyncing = false;
   jsDiag((silent ? 'silentExam ' : 'importExam ') + '收到 ' + (rawText || '').length + ' 字节');
   let payload;
   try {
     payload = JSON.parse(rawText);
   } catch (e) {
-    if (silent) return fallbackToInteractiveExam('返回非 JSON', options.term);
+    if (quiet) return -1;
+    if (silent) return routeToSettingsForRelogin('学校登录状态已过期，请在「设置」最顶端重新登录');
     if (state.tab === 'agenda') renderAgenda();
-    toast('考试数据解析失败');
-    return;
+    toast('学校教务系统返回了异常网页，请检查网络或重新登录', 3000);
+    return -1;
   }
   if (payload.needLogin) {
-    if (silent) return fallbackToInteractiveExam(payload.reason || '未登录教务系统', options.term);
-    if (state.tab === 'agenda') renderAgenda();
-    toast('尚未完成教务登录，请在登录页登录后重试', 2600);
-    return;
+    if (quiet) return -1;
+    return routeToSettingsForRelogin('学校登录尚未完成或已过期，请在「设置」最顶端点击登录');
   }
   if (payload.fatal) {
-    if (silent) return fallbackToInteractiveExam(payload.fatal, options.term);
+    if (quiet) return -1;
     if (state.tab === 'agenda') renderAgenda();
-    toast('读取考试失败：' + payload.fatal, 2800);
-    return;
+    const friendly = (typeof humanizeSyncFatal === 'function') ? humanizeSyncFatal(payload.fatal) : payload.fatal;
+    toast('同步考试未成功：' + friendly, 3200);
+    return -1;
   }
 
   const list = normalizeJwxtExams(payload);
@@ -2622,53 +3821,46 @@ function applyImportedExams(rawText, options = {}) {
   data.examUpdatedAt = `${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
   const syncRes = syncExamsToCourseTasks({ forceRestore: true });
   save();
-  if (state.tab !== 'agenda') {
-    switchTab('agenda');
-  } else {
+  if (!stayOnTab) {
+    if (state.tab !== 'agenda') {
+      switchTab('agenda');
+    } else {
+      updateAgendaHeaderSub();
+      renderAgenda();
+    }
+    setTimeout(() => {
+      const sec = $('#my-exams-sec');
+      if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 50);
+  } else if (state.tab === 'agenda') {
     updateAgendaHeaderSub();
     renderAgenda();
   }
-  setTimeout(() => {
-    const sec = $('#my-exams-sec');
-    if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, 50);
-  const taskNote = (syncRes.added + syncRes.updated) > 0 ? '，已作为自建任务写入主课表' : '';
-  toast(list.length
-    ? `✓ 已更新 ${data.examTerm} 考试（共 ${list.length} 场${taskNote}）`
-    : `已查询 ${data.examTerm} 学期：教务暂无已发布考试安排`, 2800);
-}
-
-function fallbackToInteractiveExam(reason, term) {
-  jsDiag('静默抓取考试回退交互式 WebVPN 登录: ' + reason);
-  state.examSyncing = false;
-  if (state.tab === 'agenda') renderAgenda();
-  if (window.Android && window.Android.openExamPortal) {
-    toast('教务尚未登录或会话已过期，请登录一次自动抓取…', 2400);
-    window.Android.openExamPortal(term || data.examTerm || '');
-  } else {
-    toast('教务考试抓取需在 Android 安装版 App 内使用');
+  if (!quiet) {
+    const taskNote = (syncRes.added + syncRes.updated) > 0 ? '，已作为自建任务写入主课表' : '';
+    toast(list.length
+      ? `✓ 已更新 ${data.examTerm} 考试（共 ${list.length} 场${taskNote}）`
+      : `已查询 ${data.examTerm} 学期：教务暂无已发布考试安排`, 2800);
   }
+  return list.length;
 }
 
-function triggerExamSync(forceInteractive, explicitTerm) {
-  const targetTerm = explicitTerm !== undefined ? explicitTerm : (data.examTerm || '');
-  if (typeof window.Android === 'undefined' || !window.Android.openExamPortal) {
+function triggerExamSync() {
+  if (typeof window.Android === 'undefined' || !window.Android.silentSyncExams) {
     toast('教务考试实时查询需在 Android 安装版 App 内使用（可在设置加载示例体验）', 2600);
     return;
   }
-  if (!forceInteractive && data.prefs && data.prefs.silentRefresh !== false && window.Android.silentSyncExams) {
-    if (state.examSyncing) return;
-    state.examSyncing = true;
-    if (state.tab === 'agenda') renderAgenda();
-    toast('正在连接教务系统拉取考试安排…', 2400);
-    try {
-      window.Android.silentSyncExams(targetTerm);
-      return;
-    } catch (e) {
-      state.examSyncing = false;
-    }
+  if (state.examSyncing) return;
+  state.examSyncing = true;
+  if (state.tab === 'agenda') renderAgenda();
+  toast('正在连接教务系统刷新考试安排…', 2400);
+  try {
+    // 始终传空以自动匹配教务系统当前激活的默认学期，换学期后无需手动切换
+    window.Android.silentSyncExams('');
+  } catch (e) {
+    state.examSyncing = false;
+    routeToSettingsForRelogin('请在「设置」最顶端点击登录同步教务数据');
   }
-  window.Android.openExamPortal(targetTerm);
 }
 
 function updateAgendaHeaderSub() {
@@ -2688,16 +3880,12 @@ function renderAgenda() {
   const days = [];
   for (let i = 0; i < 7; i++) days.push(addDays(start, i));
 
-  const showInGrid = !!(data.prefs && data.prefs.agendaInGrid);
   let html = `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px">
       <div>
         <div class="li-title">我的日程</div>
-        <div class="li-sub">共 ${data.events.length} 条 · 周课表联动已${showInGrid ? '开启' : '关闭'}</div>
+        <div class="li-sub">共 ${data.events.length} 条</div>
       </div>
-      <div style="display:flex;gap:6px">
-        <button class="chip sm ${showInGrid ? 'on' : ''}" id="btn-toggle-aggrid" title="在周课表网格同步显示带时间的日程">周表联动</button>
-        <button class="btn primary" style="width:auto;padding:0 14px;height:34px;font-size:13px" id="ev-add">+ 新建</button>
-      </div>
+      <button class="btn primary" style="width:auto;padding:0 14px;height:34px;font-size:13px" id="ev-add">+ 新建</button>
     </div>`;
 
   let any = false;
@@ -2707,10 +3895,10 @@ function renderAgenda() {
     if (!evs.length) return;
     any = true;
     const label = sameDay(d, start) ? '今天' : (sameDay(d, addDays(start, 1)) ? '明天' : `周${WEEK_CN[(d.getDay() + 6) % 7]}`);
-    html += `<div class="section-label">${label} · ${d.getMonth() + 1}月${d.getDate()}日</div><div class="card">` +
+    html += `<div class="section-label">${label} · ${d.getMonth() + 1}月${d.getDate()}日</div>` +
       evs.map(e => {
         const done = isEventDoneOn(e, ds);
-        return `<div class="ev${done ? ' is-done' : ''}">
+        return `<div class="agenda-card${done ? ' is-done' : ''}">
           <button class="checkbtn${done ? ' on' : ''}" data-ev-toggle="${e.id}" data-tdate="${ds}">✓</button>
           <div class="ev-body" data-ev-edit="${e.id}" style="cursor:pointer">
             <div class="ev-title">${esc(e.title)}</div>
@@ -2721,7 +3909,7 @@ function renderAgenda() {
             <button class="iconbtn" data-ev-del="${e.id}">✕</button>
           </div>
         </div>`;
-      }).join('') + `</div>`;
+      }).join('');
   });
 
   const futureOnce = data.events
@@ -2729,10 +3917,10 @@ function renderAgenda() {
     .sort((a, b) => a.date.localeCompare(b.date) || (a.start || '').localeCompare(b.start || ''));
   if (futureOnce.length) {
     any = true;
-    html += `<div class="section-label">7 天以后（${futureOnce.length} 条）</div><div class="card">` +
+    html += `<div class="section-label">7 天以后（${futureOnce.length} 条）</div>` +
       futureOnce.map(e => {
         const done = isEventDoneOn(e, e.date);
-        return `<div class="ev${done ? ' is-done' : ''}">
+        return `<div class="agenda-card${done ? ' is-done' : ''}">
           <button class="checkbtn${done ? ' on' : ''}" data-ev-toggle="${e.id}" data-tdate="${e.date}">✓</button>
           <div class="ev-body" data-ev-edit="${e.id}" style="cursor:pointer">
             <div class="ev-title">${esc(e.title)}</div>
@@ -2743,7 +3931,7 @@ function renderAgenda() {
             <button class="iconbtn" data-ev-del="${e.id}">✕</button>
           </div>
         </div>`;
-      }).join('') + `</div>`;
+      }).join('');
   }
 
   const pastPending = data.events
@@ -2751,8 +3939,8 @@ function renderAgenda() {
     .sort((a, b) => b.date.localeCompare(a.date));
   if (pastPending.length) {
     any = true;
-    html += `<div class="section-label">过往未完成（${pastPending.length} 条）</div><div class="card">` +
-      pastPending.map(e => `<div class="ev">
+    html += `<div class="section-label">过往未完成（${pastPending.length} 条）</div>` +
+      pastPending.map(e => `<div class="agenda-card">
           <button class="checkbtn" data-ev-toggle="${e.id}" data-tdate="${e.date}">✓</button>
           <div class="ev-body" data-ev-edit="${e.id}" style="cursor:pointer">
             <div class="ev-title">${esc(e.title)}</div>
@@ -2762,7 +3950,7 @@ function renderAgenda() {
             <button class="iconbtn" data-ev-edit="${e.id}">✎</button>
             <button class="iconbtn" data-ev-del="${e.id}">✕</button>
           </div>
-        </div>`).join('') + `</div>`;
+        </div>`).join('');
   }
 
   if (!any) {
@@ -2773,21 +3961,8 @@ function renderAgenda() {
   html += renderMyExamsSection();
 
   html += `<div class="section-label">说明</div><div class="card muted" style="font-size:12px;line-height:1.65">
-    日程与教务考试信息均保存在本机离线可用。开启「课表任务」后，每场考试会根据考试时间自动换算节次，以「自建任务」形式添加到主课表对应周次（支持标记完成、改色编辑、底部上滑任务面板查看及桌面小组件同步）。</div>`;
+    日程与教务考试信息均保存在本机离线可用。带具体时间的个人日程与教务考试安排均会自动换算节次，同步显示到主课表与桌面小组件。</div>`;
   $('#agendaBody').innerHTML = html;
-
-  const sel = $('#exam-term-sel');
-  if (sel) {
-    sel.onchange = () => {
-      data.examTerm = sel.value;
-      save();
-      if (typeof window.Android !== 'undefined' && window.Android.openExamPortal) {
-        triggerExamSync(false, sel.value);
-      } else {
-        renderAgenda();
-      }
-    };
-  }
 }
 
 function renderSingleExamCard(ex, st) {
@@ -2825,47 +4000,27 @@ function renderSingleExamCard(ex, st) {
 
 function renderMyExamsSection() {
   const curTerm = data.examTerm || defaultAcademicTerm();
-  const termList = (Array.isArray(data.examTerms) && data.examTerms.length)
-    ? data.examTerms.slice() : recentAcademicTerms(curTerm);
-  if (termList.indexOf(curTerm) < 0) termList.unshift(curTerm);
-
-  const showExamGrid = !data.prefs || data.prefs.examInGrid !== false;
   const exams = Array.isArray(data.exams) ? data.exams : [];
   const enriched = exams.map(ex => ({ ex, st: examStatusInfo(ex) }));
   const upcoming = enriched.filter(x => !x.st.finished);
   const finished = enriched.filter(x => x.st.finished);
 
-  const taskCount = (data.courses || []).filter(c => c.examTaskId).length;
-  let html = `<div id="my-exams-sec" class="card" style="margin-top:14px">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
-      <div>
-        <div class="li-title">我的考试</div>
-        <div class="li-sub">共 ${exams.length} 场 · ${showExamGrid ? ('已生成 ' + taskCount + ' 条主课表任务') : '自动转课表任务已关闭'}${data.examUpdatedAt ? (' · ' + esc(data.examUpdatedAt)) : ''}</div>
-      </div>
-      <div style="display:flex;gap:6px;flex:0 0 auto">
-        <button class="chip sm ${showExamGrid ? 'on' : ''}" id="btn-toggle-examgrid" title="将考试按时间自动转换为自建任务写入主课表">课表任务</button>
-        <button class="btn primary" id="btn-sync-exams" style="width:auto;padding:0 14px;height:34px;font-size:13px" ${state.examSyncing ? 'disabled' : ''}>
-          ${state.examSyncing ? '查询中…' : '同步教务'}
-        </button>
-      </div>
+  let html = `<div id="my-exams-sec" class="card" style="margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:10px">
+    <div>
+      <div class="li-title">我的考试</div>
+      <div class="li-sub">${esc(curTerm)} · 共 ${exams.length} 场${data.examUpdatedAt ? (' · ' + esc(data.examUpdatedAt)) : ''}</div>
     </div>
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding-top:9px;border-top:1px dashed var(--line)">
-      <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--sub)">
-        <span>学期</span>
-        <select id="exam-term-sel" class="exam-term-sel" aria-label="选择学年学期">
-          ${termList.map(t => `<option value="${esc(t)}" ${t === curTerm ? 'selected' : ''}>${esc(t)}</option>`).join('')}
-        </select>
-      </div>
-      <button style="color:var(--accent);font-size:11.5px;font-weight:500" id="btn-open-exam-web">重新登录抓取 ›</button>
-    </div>
+    <button class="btn primary" id="btn-sync-exams" style="width:auto;padding:0 14px;height:34px;font-size:13px;flex:0 0 auto" ${state.examSyncing ? 'disabled' : ''}>
+      ${state.examSyncing ? '查询中…' : '从教务同步'}
+    </button>
   </div>`;
 
   if (!exams.length) {
     html += `<div class="card empty" style="padding:18px 16px">
       <span class="big" style="font-size:22px;margin-bottom:4px">📝</span>
-      ${data.examUpdatedAt ? '该学期暂未查到已发布的考试安排' : '还没有同步教务考试信息'}
+      ${data.examUpdatedAt ? '本学期暂未查到已发布的考试安排' : '还没有同步教务考试信息'}
       <div class="muted" style="margin-top:4px">
-        点上方「同步教务」即可通过学校 WebVPN 免密单点登录抓取本学期统考与随堂考试安排
+        点上方「从教务同步」即可通过学校 WebVPN 免密单点登录抓取本学期统考与随堂考试安排
       </div>
     </div>`;
   } else {
@@ -2881,25 +4036,26 @@ function renderMyExamsSection() {
 }
 
 
-/* ================= 05b. 平安打卡与统一认证模块 ================= */
+/* ================= 05b. 平安打卡模块（总开关 + 抽屉权限管理 + 全人话报错翻译） ================= */
 const checkinUi = {
   busy: false,
   querying: false,
   progressText: '',
   queriedOnce: false,
+  drawerOpen: false,
+  drawerInited: false,
   state: {
     loggedIn: false,
-    accountLabel: '',
-    authSource: '',
-    phone: '',
+    everLogged: false,
     refreshExp: 0,
     refreshExpStr: '',
     tgcReady: false,
     authExpired: false,
-    auto: true,
-    recheck: true,
-    heartbeat: false,
-    exitWarn: false,
+    auto: false,
+    recheck: false,
+    keepalive: false,
+    firstPermPrompted: false,
+    notifGranted: true,
     batteryWhitelisted: true,
     exactAlarmAllowed: true,
     inWindow: false,
@@ -2909,12 +4065,33 @@ const checkinUi = {
     lastErrCode: '',
     lastErrMsg: '',
     lastTimeStr: '',
-    roomName: '',
     lastDist: -1,
     records: [],
     logs: []
   }
 };
+
+function checkinMasterInfo(s) {
+  const autoOn = !!s.auto;
+  const recheckOn = !!s.recheck;
+  const keepOn = !!s.keepalive;
+  const onCount = (autoOn ? 1 : 0) + (recheckOn ? 1 : 0) + (keepOn ? 1 : 0);
+  const allOn = onCount === 3;
+  const allOff = onCount === 0;
+  const isMixed = !allOn && !allOff;
+  return { autoOn, recheckOn, keepOn, onCount, allOn, allOff, isMixed };
+}
+
+/**
+ * 按抽屉常态规则同步抽屉开关：
+ * - 3 个子开关统一全开或全关时：常态保持闭合；
+ * - 用户曾拉开抽屉单独调整过某项导致开启状态不一致（isMixed）时：改为常态打开供直接操作子项。
+ */
+function resetCheckinDrawerDefault() {
+  syncCheckinStateFromNative();
+  checkinUi.drawerOpen = checkinMasterInfo(checkinUi.state).isMixed;
+  checkinUi.drawerInited = true;
+}
 
 function scrubCheckinText(str) {
   if (!str) return '';
@@ -2923,90 +4100,214 @@ function scrubCheckinText(str) {
     .trim();
 }
 
-function parseCheckinError(rawMsg, errCode, errMsg) {
-  let code = (errCode || '').trim();
-  let detail = scrubCheckinText(errMsg || '');
-  const s = scrubCheckinText(rawMsg || '');
-  const combined = (detail + ' ' + s).toLowerCase();
+/**
+ * 将所有底层错误码、Java 网络异常与学校服务端提示翻译成一眼能看懂的：
+ * { tag: 简短标签, title: 弹窗标题, reason: 为什么没打上, action: 接下来怎么做, rawHint: 原始接口参考, isAuthErr: 是否需重登 }
+ */
+function describeCheckinFailure(rawMsg, errCode, errMsg, forceNeedLogin) {
+  const code = String(errCode || '').trim();
+  const detail = scrubCheckinText(errMsg || '');
+  const msg = scrubCheckinText(rawMsg || '');
+  const all = (code + ' ' + detail + ' ' + msg);
+  const low = all.toLowerCase();
+  const s = checkinUi.state;
 
-  // 自动修正旧版曾误标为 NET_ERR 的 OAuth 401 invalid_token 过期记录，并替换为清晰中文提示
-  if (combined.indexOf('invalid_token') >= 0
-      || combined.indexOf('invalid refresh token') >= 0
-      || combined.indexOf('http 401') >= 0) {
-    code = '401';
-    if (detail.indexOf('{"error"') >= 0 || detail.indexOf('OAuth 接口 HTTP 401') >= 0 || !detail) {
-      detail = '7天登录刷新令牌已到期（HTTP 401），请点击下方「重新认证」登录一次即可恢复跨周自动续签';
-    }
+  // 1. 未到学校开放打卡时间（每晚 21:00–22:30）
+  if (all.indexOf('未到') >= 0 || all.indexOf('不在签到') >= 0 || all.indexOf('不在打卡开放时间') >= 0) {
+    return {
+      tag: '未到打卡时间',
+      title: '还没到学校开放打卡的时间',
+      reason: '学校规定平安打卡仅在每晚 21:00–22:30 开放提交，现在还不在开放时间段内。',
+      action: s.auto
+        ? '你已开启「每晚自动打卡」，不用自己守着时间点，今晚 21:05 起软件会自动帮你完成打卡。'
+        : '建议打开下方的「自动打卡总开关」，到晚上 21:05 软件会自动帮你打卡。',
+      rawHint: '学校系统返回：未到签到时间（状态码 400）',
+      isAuthErr: false
+    };
   }
 
-  if (!code || !detail) {
-    // 兼容解析旧格式：打卡未确认成功（code=400 未到签到时间！）或 打卡未成功（code=400 ...）
-    const m = s.match(/code=([^\s）)]+)\s*([^）)]*)/i);
-    if (m) {
-      if (!code) code = m[1].trim();
-      if (!detail) detail = (m[2] || '').trim();
-    } else if (s.indexOf('HTTP ') >= 0) {
-      const mh = s.match(/HTTP\s+(\d+)/i);
-      if (mh && !code) code = mh[1] === '401' ? '401' : ('HTTP ' + mh[1]);
-      if (!detail) detail = s;
-    } else {
-      if (!code) code = (s.indexOf('失效') >= 0 || s.indexOf('到期') >= 0 || s.indexOf('登录') >= 0) ? '401' : 'ERR';
-      if (!detail) detail = s || '未知错误';
-    }
+  // 2. 22:35 核对发现当晚漏打
+  if (code === 'UNSIGNED' || all.indexOf('复核警告') >= 0 || all.indexOf('未查到你的打卡记录') >= 0 || all.indexOf('未查询到打卡记录') >= 0) {
+    return {
+      tag: '今晚未打上卡',
+      title: '今晚 22:30 截止前未查到打卡记录',
+      reason: '今晚打卡截止后，学校系统里仍没有你的打卡记录（通常是夜间手机一直没网，或后台闹钟被手机系统清理拦截）。',
+      action: '请拉开下方「自动打卡总开关」的抽屉，确认「允许锁屏后后台联网」和手机「自启动」权限已开启；今晚漏打请留意明天按时打卡或联系辅导员说明。',
+      rawHint: '',
+      isAuthErr: false
+    };
   }
-  return { code: code || 'ERR', detail: detail || '服务端未返回详细提示' };
+
+  // 3. 已超过当晚截止时间
+  if (all.indexOf('已过') >= 0 || all.indexOf('已截止') >= 0 || all.indexOf('已结束') >= 0) {
+    return {
+      tag: '已过截止时间',
+      title: '今晚的打卡时间已经截止',
+      reason: '学校平安打卡每晚 22:30 准时关闭提交，当前已超过截止时间。',
+      action: '请保持下方「每晚自动打卡」开启，明晚 21:05 起会自动帮你按时打上。',
+      rawHint: code ? ('状态码 ' + code) : '',
+      isAuthErr: false
+    };
+  }
+
+  // 4. 登录过期 / 需要重新登录
+  if (forceNeedLogin || code === '401' || low.indexOf('invalid_token') >= 0 || low.indexOf('invalid_grant') >= 0
+      || low.indexOf('http 401') >= 0 || all.indexOf('凭证已到期') >= 0 || all.indexOf('登录已过期') >= 0
+      || all.indexOf('登录状态已过期') >= 0 || all.indexOf('重新登录') >= 0 || all.indexOf('重新完成一次统一身份认证') >= 0) {
+    return {
+      tag: '登录已过期',
+      title: '学校登录状态已过期',
+      reason: '学校系统的登录凭证已经到期（常见于手机长时间关机断网未自动续期，或近期修改过学校统一身份认证密码）。',
+      action: '点击下方「前往设置重新登录」登录一次，即可同时恢复课表刷新、考试同步与每晚自动打卡。',
+      rawHint: '认证状态：HTTP 401（登录凭证过期）',
+      isAuthErr: true
+    };
+  }
+
+  // 5. 手机完全断网 / DNS 解析失败
+  if (code === 'NET_OFFLINE' || low.indexOf('unknownhost') >= 0 || low.indexOf('unable to resolve host') >= 0
+      || low.indexOf('no address associated') >= 0 || low.indexOf('network is unreachable') >= 0
+      || low.indexOf('enetunreach') >= 0 || all.indexOf('未连接网络') >= 0) {
+    return {
+      tag: '手机未联网',
+      title: '手机当时没有连上网络',
+      reason: '尝试打卡时手机处于断网状态（Wi-Fi 和移动数据均未连通），无法连接学校打卡服务器。',
+      action: '请检查手机流量或 Wi-Fi 是否能正常上网；若手机锁屏后容易自动断网，请拉开下方抽屉开启「允许锁屏后后台联网」。',
+      rawHint: '',
+      isAuthErr: false
+    };
+  }
+
+  // 6. 校园网 Wi-Fi 未认证 / SSL 证书拦截
+  if (code === 'NET_SSL' || low.indexOf('ssl') >= 0 || low.indexOf('certpath') >= 0
+      || low.indexOf('handshake') >= 0 || all.indexOf('上网认证') >= 0) {
+    return {
+      tag: '网络需认证',
+      title: '当前网络需要先完成上网认证',
+      reason: '无法与学校服务器建立安全连接。最常见的原因是手机连着校园网 Wi-Fi，但还没有在浏览器完成校园网登录认证。',
+      action: '请先打开手机浏览器登录校园网，或暂时关掉 Wi-Fi 改用手机流量再试。',
+      rawHint: '',
+      isAuthErr: false
+    };
+  }
+
+  // 7. 学校服务器超时
+  if (code === 'NET_TIMEOUT' || low.indexOf('sockettimeout') >= 0 || low.indexOf('timed out') >= 0
+      || low.indexOf('timeout') >= 0 || all.indexOf('超时') >= 0 || all.indexOf('预算时间到') >= 0) {
+    return {
+      tag: '连接学校超时',
+      title: '连接学校打卡服务器超时',
+      reason: '学校服务器响应太慢（常见于晚上 9 点刚开卡时全校同学同时涌入，或当前位置手机信号较弱）。',
+      action: '你的账号登录状态完好，不用重新登录。稍等片刻再点「立即打卡」，或交给夜间自动打卡自动重试即可。',
+      rawHint: '',
+      isAuthErr: false
+    };
+  }
+
+  // 8. 学校服务器拥堵 502/503/504 / 连接重置
+  if (code === 'SERVER_BUSY' || code === 'NET_CONN' || low.indexOf('http 50') >= 0 || low.indexOf('code=50') >= 0
+      || low.indexOf('connectexception') >= 0 || low.indexOf('connection reset') >= 0
+      || all.indexOf('繁忙') >= 0 || all.indexOf('非预期页面') >= 0 || low.indexOf('非 json') >= 0) {
+    return {
+      tag: '学校服务器繁忙',
+      title: '学校打卡服务器当前繁忙',
+      reason: '学校学工系统当前访问人数过多或正在临时维护，中途断开了连接。',
+      action: '无需重新登录，等几分钟后再试即可；夜间自动打卡会在 21:05–22:25 之间自动重试，打上即停。',
+      rawHint: '',
+      isAuthErr: false
+    };
+  }
+
+  // 9. 学工系统未绑定宿舍
+  if (code === 'NO_ROOM' || low.indexOf('roomid') >= 0 || all.indexOf('未查到你的宿舍') >= 0) {
+    return {
+      tag: '未登记宿舍',
+      title: '学校系统里没有你的宿舍信息',
+      reason: '学校「一校通」学工系统中没有查到你的宿舍房间绑定记录，因此无法自动生成宿舍定位完成打卡。',
+      action: '请先在微信或学校门户进入「一校通」，查看本人宿舍是否已登记；若为空请联系辅导员或宿管中心补录。',
+      rawHint: '',
+      isAuthErr: false
+    };
+  }
+
+  // 10. 已提交成功但学校数据库写入延迟
+  if (code === 'SYNC_DELAY' || code === '200' || all.indexOf('落库') >= 0 || all.indexOf('保存记录稍有延迟') >= 0) {
+    return {
+      tag: '等待学校确认',
+      title: '打卡已提交，等待学校系统保存',
+      reason: '打卡请求已经发给学校服务器，但学校数据库更新记录稍慢了几秒，暂时还没刷新出打卡时间。',
+      action: '过半分钟点一下页面上的「刷新状态」即可确认；夜间后续班次也会自动帮你核对。',
+      rawHint: '',
+      isAuthErr: false
+    };
+  }
+
+  // 11. 模拟定位距离超限
+  if (code === 'OUT_OF_RANGE' || all.indexOf('超出') >= 0) {
+    return {
+      tag: '定位超出范围',
+      title: '本次定位超出了允许范围',
+      reason: detail || '本次生成的定位距离超出了学校设定的允许打卡范围。',
+      action: '直接再点一次「立即打卡」重新尝试即可。',
+      rawHint: '',
+      isAuthErr: false
+    };
+  }
+
+  // 12. 其它学校服务端返回的明确业务文字或未知网络错误
+  const cleanDetail = (detail || msg || '连接学校打卡系统时出现临时异常')
+    .replace(/^(手动打卡：|自动打卡：|执行异常：|打卡异常：|查询失败：)/, '')
+    .trim();
+  const isRawJava = /java\.|javax\.|exception/i.test(cleanDetail);
+  return {
+    tag: isRawJava ? '网络连接异常' : '学校系统提示',
+    title: isRawJava ? '网络连接暂时异常' : '打卡未能完成',
+    reason: isRawJava
+      ? '手机与学校打卡服务器通信时连接中断，通常是当前网络不稳定导致的。'
+      : ('学校打卡系统返回提示：' + cleanDetail),
+    action: isRawJava
+      ? '请检查手机 Wi-Fi 或移动数据连接后再试；夜间自动打卡会自动重试。'
+      : '请根据上述提示检查后再试；若看不懂或持续出现，可点右上角「运行日志」复制发给开发者排查。',
+    rawHint: (!isRawJava && code && code !== 'ERR' && code !== 'NET_ERR') ? ('学校返回状态码：' + code) : '',
+    isAuthErr: false
+  };
 }
 
 function openCheckinErrorModal(opts) {
   const mask = $('#ckErrMask');
   const box = $('#ckErrModal');
   if (!mask || !box) return;
-  const parsed = parseCheckinError(opts.rawMsg, opts.errCode, opts.errMsg);
-  const s = checkinUi.state;
-  const isAuthErr = !!(opts.needLogin
-    || parsed.code === '401'
-    || /失效|到期|重新认证|重新登录|invalid_token/i.test(parsed.detail));
-  let note = '';
-  if (parsed.detail.indexOf('未到') >= 0 || parsed.detail.indexOf('签到时间') >= 0) {
-    note = '说明：学校平安打卡仅在每晚 21:00–22:30 开放提交。'
-      + (s.auto ? '您已开启每日自动打卡，届时系统将自动为您完成打卡。' : '建议开启下方「每日定时自动打卡」，届时自动完成。');
-  } else if (isAuthErr) {
-    note = '说明：学工平台单张刷新令牌硬有效期为 7 天。点击「重新认证」登录一次后，新版会自动保存并保活统一认证根会话（CAS TGC），在到期前自动免密换发新 7 天令牌。';
-  }
+  const info = describeCheckinFailure(opts.rawMsg, opts.errCode, opts.errMsg, !!opts.needLogin);
 
   box.innerHTML = `
     <div class="ck-m-head">
       <div class="ck-m-icon">!</div>
-      <div>
-        <div class="ck-m-title">打卡未成功</div>
-        ${opts.timeStr ? `<div class="ck-m-time">发生时间：${esc(opts.timeStr)}</div>` : ''}
+      <div style="min-width:0">
+        <div class="ck-m-title">${esc(info.title)}</div>
+        ${opts.timeStr ? `<div class="ck-m-time">时间：${esc(opts.timeStr)}</div>` : ''}
       </div>
     </div>
     <div class="ck-m-box">
-      <div class="ck-m-row">
-        <span class="ck-m-label">系统错误代号</span>
-        <span class="ck-m-code">${esc(parsed.code)}</span>
-      </div>
-      <div class="ck-m-label">系统错误提示</div>
-      <div class="ck-m-msg">${esc(parsed.detail)}</div>
+      <div class="ck-m-label">原因说明</div>
+      <div class="ck-m-msg">${esc(info.reason)}</div>
+      <div class="ck-m-label" style="margin-top:10px;padding-top:8px;border-top:1px dashed var(--line)">解决办法</div>
+      <div class="ck-m-how">${esc(info.action)}</div>
     </div>
-    ${note ? `<div class="ck-m-note">${esc(note)}</div>` : ''}
-    <div class="sheet-actions" style="margin-top:10px">
-      ${isAuthErr
-        ? `<button class="btn" id="ckm-close">稍后</button><button class="btn primary" id="ckm-reauth">重新认证</button>`
+    ${info.rawHint ? `<div class="ck-m-raw">${esc(info.rawHint)}</div>` : ''}
+    <div class="sheet-actions" style="margin-top:12px">
+      ${info.isAuthErr
+        ? `<button class="btn" id="ckm-close">关闭</button><button class="btn primary" id="ckm-go-settings">前往设置重新登录</button>`
         : `<button class="btn primary" id="ckm-close">知道了</button>`}
     </div>`;
 
   mask.classList.add('show');
   const btnClose = $('#ckm-close');
   if (btnClose) btnClose.onclick = closeCheckinErrorModal;
-  const btnAuth = $('#ckm-reauth');
-  if (btnAuth) {
-    btnAuth.onclick = () => {
+  const btnGo = $('#ckm-go-settings');
+  if (btnGo) {
+    btnGo.onclick = () => {
       closeCheckinErrorModal();
-      if (window.Android && window.Android.openUnifiedAuth) {
-        window.Android.openUnifiedAuth(data.courses.length === 0);
-      }
+      routeToSettingsForRelogin('请点击最顶端的「重新登录学校账号」更新登录状态');
     };
   }
 }
@@ -3028,20 +4329,29 @@ function syncCheckinStateFromNative() {
 
 function isSignedTodayFromMsg(msg) {
   if (!msg) return false;
-  return msg.indexOf('今日已打卡') >= 0 || msg.indexOf('打卡成功') >= 0 || msg.indexOf('复核通过') >= 0;
+  return msg.indexOf('今日已打卡') >= 0
+    || msg.indexOf('打卡成功') >= 0
+    || msg.indexOf('已确认完成') >= 0
+    || msg.indexOf('复核通过') >= 0;
 }
 
 function renderCheckin() {
   syncCheckinStateFromNative();
+  if (!checkinUi.drawerInited) {
+    checkinUi.drawerOpen = checkinMasterInfo(checkinUi.state).isMixed;
+    checkinUi.drawerInited = true;
+  }
   const isApp = typeof window.Android !== 'undefined' && !!window.Android.getCheckinState;
   const s = checkinUi.state;
+  const m = checkinMasterInfo(s);
   const todayStr = ymd(new Date());
   const lastIsToday = s.lastTimeStr && s.lastTimeStr.slice(0, 5) === todayStr.slice(5);
   const signedToday = s.loggedIn && lastIsToday && s.lastOk && isSignedTodayFromMsg(s.lastMsg);
   const hasTodayFail = s.loggedIn && !checkinUi.busy && !signedToday && lastIsToday && !s.lastOk && !!s.lastMsg;
+  const todayFailInfo = hasTodayFail ? describeCheckinFailure(s.lastMsg, s.lastErrCode, s.lastErrMsg, false) : null;
 
   let heroCls = '';
-  let badgeTxt = s.auto ? '自动打卡：开启' : '自动打卡：已关';
+  let badgeTxt = s.auto ? '自动打卡：已开启' : '自动打卡：已关闭';
   let mainTitle = '';
   let subTitle = '';
 
@@ -3049,189 +4359,159 @@ function renderCheckin() {
     heroCls = '';
     badgeTxt = '网页预览模式';
     mainTitle = '平安打卡 · 绘课表合一版';
-    subTitle = '在手机安装 APK 后，可与门户课表共享统一身份认证并每晚自动打卡';
+    subTitle = '在手机安装 App 后，登录一次学校账号即可每晚自动打卡';
   } else if (!s.loggedIn) {
     heroCls = 'hero-warn';
-    badgeTxt = '待绑定账号';
-    mainTitle = '尚未绑定统一身份认证';
-    subTitle = '登录一次即可同时打通「课表导入」与「平安打卡永久自动续期」';
+    badgeTxt = '待登录';
+    mainTitle = '还没有登录学校账号';
+    subTitle = '请前往「设置」栏最顶端点击登录，登录一次即可激活平安自动打卡';
   } else if (s.authExpired) {
     heroCls = 'hero-warn';
-    badgeTxt = '凭证已到期';
-    mainTitle = '登录刷新凭证已满 7 天到期';
-    subTitle = '请点击下方「重新认证 / 切换学工账号」登录一次，即可激活新版跨周自动换票续签';
+    badgeTxt = '登录已过期';
+    mainTitle = '学校登录状态已过期';
+    subTitle = '请前往「设置」栏最顶端点击「重新登录学校账号」恢复自动打卡';
   } else if (checkinUi.busy) {
     heroCls = '';
-    mainTitle = '正在执行打卡…';
-    subTitle = checkinUi.progressText || '正在连接学工平台（查重 → 拉取宿舍详情 → 提交核验）';
+    mainTitle = '正在提交打卡…';
+    subTitle = checkinUi.progressText || '正在连接学校打卡系统，请稍候…';
   } else if (signedToday) {
     heroCls = 'hero-ok';
     mainTitle = '✓ ' + s.lastMsg;
-    subTitle = (s.roomName ? ('宿舍：' + s.roomName + ' · ') : '')
-      + (s.lastDist > 0 ? ('距登记点 ' + s.lastDist + 'm · ') : '')
-      + '今日后续自动班次将静默跳过';
+    subTitle = (s.lastDist > 0 ? ('距宿舍登记点 ' + s.lastDist + ' 米 · ') : '')
+      + '今晚后续自动打卡将自动跳过，不会重复提交';
   } else {
     heroCls = '';
-    mainTitle = checkinUi.querying ? '正在查询今日打卡状态…' : (hasTodayFail ? '上次打卡未成功' : '今日待打卡');
+    mainTitle = checkinUi.querying ? '正在查询今晚打卡状态…' : (hasTodayFail ? '上次尝试未打上' : '今日待打卡');
     subTitle = s.auto
-      ? ('下次自动唤醒：' + (s.nextSlotStr || '今晚 21:05') + '（窗口 21:00–22:30 五班次兜底）')
-      : '自动打卡开关已关闭，可点击下方按钮手动打卡';
+      ? ('下次自动打卡：' + ((s.nextSlotStr && s.nextSlotStr !== '未预约') ? s.nextSlotStr : '今晚 21:05') + '（每晚 21:00–22:30 开放）')
+      : '自动打卡当前未开启，打开下方总开关后每晚将自动打卡';
   }
 
   let html = `<div class="hero ${heroCls}">
     <div class="h-day">
-      <span>${todayStr} · ${s.inWindow ? '当前处于打卡窗口期' : '夜间窗口 21:00–22:30'}</span>
+      <span>${todayStr} · ${s.inWindow ? '现在可以打卡（21:00–22:30）' : '每晚 21:00–22:30 开放'}</span>
       <span class="ck-pill">${esc(badgeTxt)}</span>
     </div>
     <div class="h-main">${esc(mainTitle)}</div>
     <div class="h-sub">${esc(subTitle)}</div>
-    ${hasTodayFail ? `<div><button class="ck-err-link" id="ck-hero-err">查看错误原因（代号 ${esc(parseCheckinError(s.lastMsg, s.lastErrCode, s.lastErrMsg).code)}）›</button></div>` : ''}
+    ${todayFailInfo ? `<div><button class="ck-err-link" id="ck-hero-err">查看原因：${esc(todayFailInfo.tag)} ›</button></div>` : ''}
     <div class="hero-acts">
-      ${(isApp && (!s.loggedIn || s.authExpired))
-        ? `<button class="hero-btn" id="ck-auth-unified">${!s.loggedIn ? '统一身份认证登录' : '立即重新认证'}</button>`
-        : `<button class="hero-btn" id="ck-run-now" ${checkinUi.busy ? 'disabled' : ''}>
-            ${checkinUi.busy ? '执行中…' : (signedToday ? '重新核验打卡' : '立即打卡')}
-          </button>`}
+      <button class="hero-btn" id="ck-run-now" ${checkinUi.busy ? 'disabled' : ''}>
+        ${checkinUi.busy ? '打卡中…' : (signedToday ? '重新核对状态' : '立即打卡')}
+      </button>
       <button class="hero-btn ghost" id="ck-query-now" ${(checkinUi.busy || checkinUi.querying) ? 'disabled' : ''}>
         ${checkinUi.querying ? '刷新中…' : '刷新状态'}
       </button>
     </div>
   </div>`;
 
-  // 1) 统一身份认证卡片
-  html += `<div class="section-label">统一身份认证（与课表共用账号）</div>
-  <div class="list">`;
-  if (!s.loggedIn) {
-    html += `
-    <button class="list-item" id="ck-auth-unified">
-      <div class="li-main">
-        <div class="li-title" style="color:var(--accent);font-weight:600">学校统一身份认证登录（推荐）</div>
-        <div class="li-sub">支持学号密码 / 短信动态码，登录一次同时激活课表同步与平安打卡无感续期</div>
-      </div>
-      <span class="li-arrow">›</span>
-    </button>
-    <button class="list-item" id="ck-auth-reuse">
-      <div class="li-main">
-        <div class="li-title">一键复用课表已有登录态</div>
-        <div class="li-sub">若近期刚导入过课表且 CAS 会话未过期，免输密码直接开通打卡</div>
-      </div>
-      <span class="li-arrow">›</span>
-    </button>
-    <button class="list-item" id="ck-auth-sms">
-      <div class="li-main">
-        <div class="li-title">手机号 + 短信验证码快捷直连</div>
-        <div class="li-sub">页内直接收发官方 CAS 短信码，成功后同步免密打通门户课表</div>
-      </div>
-      <span class="li-arrow">›</span>
-    </button>`;
+  // 总开关 + 可拉开抽屉（整合全部开关与系统权限）
+  let masterSub = '';
+  if (m.isMixed) {
+    masterSub = '已单独调整下方子项 · 将 3 个子开关全部打开或全部关闭即可恢复总开关';
+  } else if (m.allOn) {
+    masterSub = '已全部开启：每晚自动打卡、22:35 结果通知、登录自动续期';
   } else {
-    const authTagCls = s.authExpired ? 'warn' : 'ok';
-    const authTagTxt = s.authExpired ? '凭证已到期 · 需重新认证' : (s.tgcReady ? '跨周自动续签生效中' : '令牌有效期内');
-    const expHint = s.authExpired
-      ? '旧版 7 天令牌已到期，请点击下方「重新认证」激活 CAS 跨周免密自动换票'
-      : ((s.refreshExpStr ? ('当前令牌有效至 ' + esc(s.refreshExpStr)) : '每次打卡前自动校验刷新令牌')
-        + (s.tgcReady ? ' · 到期前自动用统一认证会话换新 7 天票' : ' · 建议点下方重新认证一次以启用跨周自动换票')
-        + (s.roomName ? (' · 宿舍：' + esc(s.roomName)) : ''));
-    html += `
-    <div class="list-item">
-      <div class="li-main">
-        <div class="li-title" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-          <span>${esc(s.accountLabel || '统一身份认证已绑定')}</span>
-          <span class="status-tag ${authTagCls}">${authTagTxt}</span>
-        </div>
-        <div class="li-sub">${expHint}</div>
-      </div>
-    </div>
-    <button class="list-item" id="ck-auth-unified">
-      <div class="li-main">
-        <div class="li-title">重新认证 / 切换学工账号</div>
-        <div class="li-sub">令牌异常或更换账号时重新走一次统一身份认证</div>
-      </div>
-      <span class="li-arrow">›</span>
-    </button>
-    <button class="list-item" id="ck-auth-sms">
-      <div class="li-main">
-        <div class="li-title">使用手机短信验证码更新凭证</div>
-        <div class="li-sub">免开网页快速换发新令牌</div>
-      </div>
-      <span class="li-arrow">›</span>
-    </button>
-    <button class="list-item" id="ck-auth-logout">
-      <div class="li-main">
-        <div class="li-title" style="color:var(--danger)">解除平安打卡账号绑定</div>
-        <div class="li-sub">清除本地打卡令牌并取消夜间定时闹钟（不影响已有课表）</div>
-      </div>
-    </button>`;
+    masterSub = '默认关闭 · 首次开启时将自动申请通知与锁屏后台联网权限';
   }
-  html += `</div>`;
 
-  // 2) 自动打卡调度策略
-  html += `<div class="section-label">夜间自动打卡调度</div>
-  <div class="list">
-    <button class="list-item" data-ck-toggle="auto">
-      <div class="li-main">
-        <div class="li-title">每日定时自动打卡</div>
-        <div class="li-sub">21:05 / 21:25 / 21:45 / 22:05 / 22:25 五班次错峰唤醒（持唤醒锁防断网）；基于登记宿舍两级随机现算坐标，已打卡静默跳过</div>
-      </div>
-      <span class="switch ${s.auto ? 'on' : ''}"></span>
-    </button>
-    <button class="list-item" data-ck-toggle="recheck">
-      <div class="li-main">
-        <div class="li-title">22:35 窗口结束后终局复核</div>
-        <div class="li-sub">窗口关闭后只查不交，向状态栏推送当日最终打卡确认结果</div>
-      </div>
-      <span class="switch ${s.recheck ? 'on' : ''}"></span>
-    </button>
-  </div>`;
+  const drawerOpen = !!checkinUi.drawerOpen;
+  const notifOk = s.notifGranted !== false;
+  const exactOk = s.exactAlarmAllowed !== false;
+  const missingPerms = (notifOk ? 0 : 1) + (s.batteryWhitelisted ? 0 : 1) + (exactOk ? 0 : 1);
+  const showPermWarnOnHandle = !drawerOpen && isApp && !m.allOff && missingPerms > 0;
 
-  // 3) 后台免杀与可选心跳增强
-  html += `<div class="section-label">后台存活保障与免杀设置</div>
-  <div class="list">
-    <button class="list-item" id="ck-battery">
+  html += `<div class="section-label">自动打卡设置</div>
+  <div class="list ck-master-card">
+    <button type="button" class="list-item ck-master-row ${m.isMixed ? 'is-locked' : ''}" id="ck-master-toggle" aria-disabled="${m.isMixed ? 'true' : 'false'}">
       <div class="li-main">
         <div class="li-title" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-          <span>电池优化白名单</span>
-          <span class="status-tag ${s.batteryWhitelisted ? 'ok' : 'warn'}">${s.batteryWhitelisted ? '已开启（无限制）' : '未开启 · 点击授权'}</span>
+          <span style="font-weight:600">自动打卡总开关</span>
+          ${m.isMixed ? `<span class="status-tag locked">已单独设置 (${m.onCount}/3)</span>` : ''}
         </div>
-        <div class="li-sub">作用：手机息屏进入深度休眠（Doze）后，系统默认会冻结后台联网，导致夜间闹钟虽能唤醒应用却发不出打卡请求。开启白名单仅在闹钟触发的数秒内放行联网，平时不常驻后台、不增加日常耗电。</div>
+        <div class="li-sub">${esc(masterSub)}</div>
       </div>
-      <span class="switch ${s.batteryWhitelisted ? 'on' : ''}"></span>
+      <span class="switch ${m.isMixed ? 'locked' : (m.allOn ? 'on' : '')}"></span>
     </button>
-    <button class="list-item" id="ck-app-settings">
-      <div class="li-main">
-        <div class="li-title" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-          <span>系统自启动与后台权限</span>
-          <span class="status-tag ${s.exactAlarmAllowed ? 'ok' : 'warn'}">${s.exactAlarmAllowed ? '精确闹钟就绪' : '已自动启用闹钟兜底'}</span>
+    <button type="button" class="ck-drawer-handle ${drawerOpen ? 'open' : ''}" id="ck-drawer-btn">
+      <span>${drawerOpen ? '收起包含的子开关与手机权限' : '展开查看包含的子开关与手机权限'}</span>
+      <span style="display:inline-flex;align-items:center;gap:6px">
+        ${showPermWarnOnHandle ? `<span class="status-tag warn">${missingPerms} 项权限待开启</span>` : ''}
+        <i class="ck-caret">${drawerOpen ? '▴' : '▾'}</i>
+      </span>
+    </button>
+    ${drawerOpen ? `<div class="ck-drawer-body">
+      <button type="button" class="list-item ck-sub-item" data-ck-toggle="auto">
+        <div class="li-main">
+          <div class="li-title">每晚自动打卡</div>
+          <div class="li-sub">每晚 21:05–22:25 自动提交打卡，遇网络波动自动重试，打上即停</div>
         </div>
-        <div class="li-sub">国产系统建议点此进入「耗电管理 / 自启动」允许自启动，划掉卡片也能准点唤醒</div>
-      </div>
-      <span class="li-arrow">›</span>
-    </button>
-    <button class="list-item" data-ck-toggle="heartbeat">
-      <div class="li-main">
-        <div class="li-title">后台 15 分钟诊断心跳（可选）</div>
-        <div class="li-sub">退后台后每 15 分钟唤醒记账并在打卡窗口内顺带补卡；日常省电可保持关闭</div>
-      </div>
-      <span class="switch ${s.heartbeat ? 'on' : ''}"></span>
-    </button>
-    <button class="list-item" data-ck-toggle="exitWarn">
-      <div class="li-main">
-        <div class="li-title">退出界面时防清理通知提醒（可选）</div>
-        <div class="li-sub">开启后划掉或返回退出绘课表时发送状态栏提醒，日常频繁看课表建议关闭</div>
-      </div>
-      <span class="switch ${s.exitWarn ? 'on' : ''}"></span>
-    </button>
+        <span class="switch ${m.autoOn ? 'on' : ''}"></span>
+      </button>
+      <button type="button" class="list-item ck-sub-item" data-ck-toggle="recheck">
+        <div class="li-main">
+          <div class="li-title">22:35 发送打卡结果通知</div>
+          <div class="li-sub">每晚打卡截止后核对一次记录，发手机通知确认当晚是否打上</div>
+        </div>
+        <span class="switch ${m.recheckOn ? 'on' : ''}"></span>
+      </button>
+      <button type="button" class="list-item ck-sub-item" data-ck-toggle="keepalive">
+        <div class="li-main">
+          <div class="li-title">自动延长登录有效期</div>
+          <div class="li-sub">后台定期刷新学校登录状态，免去每隔一周重新输密码登录</div>
+        </div>
+        <span class="switch ${m.keepOn ? 'on' : ''}"></span>
+      </button>
+      <div class="ck-drawer-sep">手机权限（首次打开总开关时自动申请，也可点此单独开启）</div>
+      <button type="button" class="list-item ck-sub-item" id="ck-notif">
+        <div class="li-main">
+          <div class="li-title" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <span>允许发送打卡通知</span>
+            <span class="status-tag ${notifOk ? 'ok' : 'warn'}">${notifOk ? '已开启' : '未开启 · 点击开启'}</span>
+          </div>
+          <div class="li-sub">用于推送每晚自动打卡结果、22:35 核对结果与登录过期提醒</div>
+        </div>
+        <span class="li-arrow">›</span>
+      </button>
+      <button type="button" class="list-item ck-sub-item" id="ck-battery">
+        <div class="li-main">
+          <div class="li-title" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <span>允许锁屏后后台联网</span>
+            <span class="status-tag ${s.batteryWhitelisted ? 'ok' : 'warn'}">${s.batteryWhitelisted ? '已开启' : '未开启 · 点击开启'}</span>
+          </div>
+          <div class="li-sub">防止手机锁屏休眠后断网导致晚上发不出打卡请求，平时不后台耗电</div>
+        </div>
+        <span class="li-arrow">›</span>
+      </button>
+      ${!exactOk ? `<button type="button" class="list-item ck-sub-item" id="ck-exact-alarm">
+        <div class="li-main">
+          <div class="li-title" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <span>允许准点定时闹钟</span>
+            <span class="status-tag warn">未开启 · 点击开启</span>
+          </div>
+          <div class="li-sub">允许系统在每晚 21:05 准点唤醒执行自动打卡</div>
+        </div>
+        <span class="li-arrow">›</span>
+      </button>` : ''}
+      <button type="button" class="list-item ck-sub-item" id="ck-app-settings">
+        <div class="li-main">
+          <div class="li-title">开启手机「自启动」权限</div>
+          <div class="li-sub">防止划掉绘课表后台卡片后夜间打卡闹钟被系统拦截（国产手机建议开启）</div>
+        </div>
+        <span class="li-arrow">›</span>
+      </button>
+    </div>` : ''}
   </div>`;
 
-  // 4) 最近打卡记录
+  // 最近打卡记录
   const recs = Array.isArray(s.records) ? s.records : [];
   html += `<div class="section-label" style="display:flex;justify-content:space-between;align-items:center">
-    <span>最近打卡与复核记录</span>
+    <span>最近打卡记录</span>
     <button style="color:var(--accent);font-size:12px;font-weight:500" id="ck-open-logs">查看运行日志 ›</button>
   </div>
   <div class="card">`;
   if (!recs.length) {
-    html += `<div class="muted" style="text-align:center;padding:12px 0">暂无打卡记录，绑定账号后每晚自动执行并记录</div>`;
+    html += `<div class="muted" style="text-align:center;padding:12px 0">暂无打卡记录，登录学校账号后每晚会自动打卡并记录</div>`;
   } else {
     html += recs.slice(0, 10).map((r, idx) => {
       if (r.ok) {
@@ -3243,12 +4523,12 @@ function renderCheckin() {
           </div>
         </div>`;
       }
-      const pe = parseCheckinError(r.msg, r.errCode, r.errMsg);
+      const fi = describeCheckinFailure(r.msg, r.errCode, r.errMsg, false);
       return `<div class="ev" style="padding:8px 0;cursor:pointer" data-ck-rec-err="${idx}">
         <span class="dot" style="background:var(--danger)"></span>
         <div class="ev-body">
-          <div class="ev-title" style="font-size:13px;font-weight:500">打卡未成功（代号 ${esc(pe.code)}）</div>
-          <div class="ev-meta" style="font-size:11px">${esc(r.timeStr || '')} · 点击查看系统错误提示</div>
+          <div class="ev-title" style="font-size:13px;font-weight:500">打卡未成功 · ${esc(fi.tag)}</div>
+          <div class="ev-meta" style="font-size:11px">${esc(r.timeStr || '')} · 点击查看原因与解决办法</div>
         </div>
         <span class="li-arrow">›</span>
       </div>`;
@@ -3261,7 +4541,6 @@ function renderCheckin() {
 
   $('#checkinBody').innerHTML = html;
 
-  // 首次切入平安打卡页且已登录时，自动后台静默查一次今日状态
   if (isApp && s.loggedIn && !checkinUi.queriedOnce && !checkinUi.querying) {
     checkinUi.queriedOnce = true;
     triggerCheckinQuery(true);
@@ -3270,11 +4549,11 @@ function renderCheckin() {
 
 function triggerCheckinQuery(silent) {
   if (typeof window.Android === 'undefined' || !window.Android.checkinQueryStatus) {
-    toast('请在 Android 安装版绘课表中查询实时打卡状态');
+    toast('请在手机安装版绘课表中查询实时打卡状态');
     return;
   }
   if (!checkinUi.state.loggedIn) {
-    if (!silent) toast('请先完成统一身份认证登录');
+    if (!silent) routeToSettingsForRelogin('请先点击「设置」最顶端的登录按钮完成学校登录');
     return;
   }
   checkinUi.querying = true;
@@ -3284,69 +4563,17 @@ function triggerCheckinQuery(silent) {
 
 function triggerCheckinRunNow() {
   if (typeof window.Android === 'undefined' || !window.Android.checkinRunNow) {
-    toast('请在 Android 安装版绘课表中使用立即打卡');
+    toast('请在手机安装版绘课表中使用立即打卡');
     return;
   }
-  if (!checkinUi.state.loggedIn) {
-    toast('请先完成统一身份认证登录');
-    openCheckinSmsSheet();
+  if (!checkinUi.state.loggedIn || checkinUi.state.authExpired) {
+    routeToSettingsForRelogin('请先点击「设置」最顶端的登录按钮登录学校账号');
     return;
   }
   checkinUi.busy = true;
-  checkinUi.progressText = '准备校验令牌并查询今日记录…';
+  checkinUi.progressText = '正在查询今晚是否已经打过卡…';
   if (state.tab === 'checkin') renderCheckin();
   window.Android.checkinRunNow();
-}
-
-function openCheckinSmsSheet() {
-  if (typeof window.Android === 'undefined' || !window.Android.checkinSendSms) {
-    toast('短信验证码登录需要在 Android 安装版 App 内使用');
-    return;
-  }
-  const savedPhone = checkinUi.state.phone || '';
-  openSheet(`<h3>手机号短信快捷登录</h3>
-    <div class="card muted" style="font-size:12px;line-height:1.65;margin-bottom:12px">
-      走学校统一认证（CAS）官方免密短信通道，无需抓包。<br>
-      登录成功后会自动开启 <b>平安打卡永久续期</b>，并将登录态同步给 <b>门户课表</b>。
-    </div>
-    <div class="field">
-      <label>学校绑定手机号</label>
-      <div style="display:flex;gap:8px">
-        <input id="cks-phone" type="tel" maxlength="11" placeholder="输入11位手机号" value="${esc(savedPhone)}" style="flex:1">
-        <button class="btn" id="cks-send" style="width:118px;flex:0 0 118px;font-size:13px">获取验证码</button>
-      </div>
-    </div>
-    <div class="field">
-      <label>短信验证码</label>
-      <input id="cks-code" type="number" placeholder="输入收到的短信验证码">
-    </div>
-    <div id="cks-hint" class="muted" style="min-height:18px;margin-bottom:4px"></div>
-    <div class="sheet-actions">
-      <button class="btn" id="cks-cancel">取消</button>
-      <button class="btn primary" id="cks-submit">登录并打通</button>
-    </div>`);
-
-  $('#cks-cancel').onclick = closeSheet;
-  $('#cks-send').onclick = () => {
-    const p = ($('#cks-phone').value || '').trim();
-    if (!/^1\d{10}$/.test(p)) { toast('请输入正确的 11 位手机号'); return; }
-    const btn = $('#cks-send');
-    btn.disabled = true;
-    btn.textContent = '发送中…';
-    $('#cks-hint').textContent = '正在向学校统一身份认证请求发送验证码…';
-    window.Android.checkinSendSms(p);
-  };
-  $('#cks-submit').onclick = () => {
-    const p = ($('#cks-phone').value || '').trim();
-    const c = ($('#cks-code').value || '').trim();
-    if (!/^1\d{10}$/.test(p)) { toast('请输入正确的 11 位手机号'); return; }
-    if (!c) { toast('请输入短信验证码'); return; }
-    const btn = $('#cks-submit');
-    btn.disabled = true;
-    btn.textContent = '认证换票中…';
-    $('#cks-hint').textContent = '正在验证并换发令牌（遇学校网关抖动会自动重试，最长约 30 秒）…';
-    window.Android.checkinVerifySms(p, c);
-  };
 }
 
 function openCheckinLogsSheet() {
@@ -3354,7 +4581,7 @@ function openCheckinLogsSheet() {
   const logs = Array.isArray(checkinUi.state.logs) ? checkinUi.state.logs : [];
   const txt = logs.length ? logs.join('\n') : '（暂无运行日志）';
   openSheet(`<h3>平安打卡运行日志</h3>
-    <div class="muted" style="margin:-4px 0 8px">记录班次触发、静默跳过、令牌续期及可选心跳轨迹</div>
+    <div class="muted" style="margin:-4px 0 8px">记录每晚自动打卡、自动重试与登录续期的详细过程（供排查问题使用）</div>
     <div class="field"><textarea id="ck-log-box" readonly style="height:42vh;font-family:monospace;font-size:11.5px">${esc(txt)}</textarea></div>
     <div class="sheet-actions">
       <button class="btn" id="ckl-copy">复制日志</button>
@@ -3381,7 +4608,11 @@ function openCheckinLogsSheet() {
 window.__onCheckinStateUpdate = function (raw) {
   try {
     if (raw) Object.assign(checkinUi.state, JSON.parse(raw));
+    if (checkinMasterInfo(checkinUi.state).isMixed) {
+      checkinUi.drawerOpen = true;
+    }
     if (state.tab === 'checkin') renderCheckin();
+    if (state.tab === 'settings') renderSettings();
   } catch (e) {}
 };
 
@@ -3403,10 +4634,39 @@ window.__onCheckinQueryDone = function (raw) {
       checkinUi.state.lastMsg = r.msg;
       checkinUi.state.lastTimeStr = ymd(new Date()).slice(5) + ' ' + (r.signTime || '').slice(-8);
     } else if (r.needLogin) {
-      toast(r.msg || '平安打卡登录已失效，请重新认证', 2600);
+      toast('学校登录已过期，请前往「设置」最顶端重新登录', 2800);
+    } else if (!r.ok && r.msg) {
+      toast(r.msg, 2800);
     }
   } catch (e) {}
   if (state.tab === 'checkin') renderCheckin();
+};
+
+window.__onPromptOemAutostart = function () {
+  openSheet(`<h3>建议开启手机「自启动」权限</h3>
+    <div class="card muted" style="font-size:13px;line-height:1.75;color:var(--text)">
+      通知与锁屏联网权限已申请完成！<br>
+      由于国产手机系统默认会在<b>划掉后台卡片后拦截夜间定时闹钟</b>，建议顺手把绘课表的<b>「自启动 / 允许后台活动」</b>打开，这样划掉后台也能每晚准点打卡。
+    </div>
+    <div class="sheet-actions">
+      <button class="btn" id="oem-as-later">稍后再说</button>
+      <button class="btn primary" id="oem-as-go">去开启自启动</button>
+    </div>`);
+  setTimeout(() => {
+    const bLater = $('#oem-as-later');
+    const bGo = $('#oem-as-go');
+    if (bLater) bLater.onclick = closeSheet;
+    if (bGo) {
+      bGo.onclick = () => {
+        closeSheet();
+        if (window.Android && window.Android.openAutoStartSettings) {
+          window.Android.openAutoStartSettings();
+        } else if (window.Android && window.Android.openAppSettings) {
+          window.Android.openAppSettings();
+        }
+      };
+    }
+  }, 0);
 };
 
 window.__onCheckinRunDone = function (raw) {
@@ -3429,64 +4689,6 @@ window.__onCheckinRunDone = function (raw) {
   } catch (e) {}
   if (state.tab === 'checkin') renderCheckin();
 };
-
-window.__onCheckinSmsSent = function (raw) {
-  try {
-    const r = JSON.parse(raw);
-    const hint = $('#cks-hint');
-    const btn = $('#cks-send');
-    if (hint) hint.textContent = r.msg || '';
-    if (r.ok) {
-      toast('验证码已发送');
-      let left = 60;
-      const timer = setInterval(() => {
-        const b = $('#cks-send');
-        if (!b) { clearInterval(timer); return; }
-        left--;
-        if (left <= 0) {
-          clearInterval(timer);
-          b.disabled = false;
-          b.textContent = '重新发送';
-        } else {
-          b.textContent = left + 's 后重发';
-        }
-      }, 1000);
-    } else if (btn) {
-      btn.disabled = false;
-      btn.textContent = '获取验证码';
-      toast(r.msg || '发送失败', 2600);
-    }
-  } catch (e) {}
-};
-
-window.__onCheckinLoginDone = function (raw) {
-  try {
-    const r = JSON.parse(raw);
-    if (r.state) Object.assign(checkinUi.state, r.state);
-    const submitBtn = $('#cks-submit');
-    const hint = $('#cks-hint');
-    if (r.ok) {
-      if (submitBtn) closeSheet();
-      toast(r.msg || '登录绑定成功！', 2800);
-    } else {
-      if (submitBtn) {
-        submitBtn.disabled = false;
-        submitBtn.textContent = '登录并打通';
-      }
-      if (hint) hint.textContent = r.msg || '登录未完成';
-      if (r.needInteractive && !submitBtn) {
-        toast('课表 CAS 会话已过期，正在打开统一身份认证页…', 2200);
-        if (window.Android && window.Android.openUnifiedAuth) {
-          setTimeout(() => window.Android.openUnifiedAuth(data.courses.length === 0), 350);
-        }
-      } else {
-        toast(r.msg || '认证失败', 2800);
-      }
-    }
-  } catch (e) {}
-  if (state.tab === 'checkin') renderCheckin();
-};
-
 
 
 /* ================= 05. 弹窗详情、专属编辑器与设置中心 ================= */
@@ -3562,11 +4764,17 @@ function openGroupDetail(groupRefs) {
     const c = entry.item;
     const r = periodRange(c.start, c.span);
     const done = c.custom && isCourseDoneOn(c, entry.date);
-    return `<div class="gcard${done ? ' is-done' : ''}" style="border-left:3px ${c.custom ? 'dashed' : 'solid'} hsl(${courseHue(c)} 62% 52%)">
+    const isEx = !!c.examTaskId;
+    const timeStr = (c.exactStart && c.exactEnd) ? `${c.exactStart}–${c.exactEnd}` : `${r.s}–${r.e}`;
+    let tagBadge = '';
+    if (done) tagBadge = '<span class="gtag" style="border-style:solid;border-color:var(--ok);color:var(--ok)">✓ 已完成</span>';
+    else if (isEx) tagBadge = '<span class="gtag" style="border-style:solid;border-color:var(--danger);color:var(--danger)">考试</span>';
+    else if (c.custom) tagBadge = '<span class="gtag">任务</span>';
+    return `<div class="gcard${done ? ' is-done' : ''}" style="border-left:3px ${isEx || !c.custom ? 'solid' : 'dashed'} hsl(${courseHue(c)} ${isEx ? '78%' : '62%'} 52%)">
       <div class="gname">${esc(c.name)}</div>
-      <div class="gmeta">周${WEEK_CN[c.day - 1]} ${r.s}–${r.e}</div>
-      <div class="gmeta">${esc(c.room || '地点未填')}${c.teacher ? ' · ' + esc(c.teacher) : ''}</div>
-      ${c.custom ? `<span class="gtag">${done ? '✓ 已完成' : '任务'}</span>` : ''}
+      <div class="gmeta">周${WEEK_CN[c.day - 1]} ${esc(timeStr)}（第 ${c.start}–${c.start + c.span - 1} 节）</div>
+      <div class="gmeta">${esc(c.examRoom || c.room || '地点未填')}${c.teacher ? ' · ' + esc(c.teacher) : ''}</div>
+      ${tagBadge}
       <div class="gacts">
         ${c.custom ? `<button class="btn ${done ? '' : 'ok'}" data-gdone="${c.id}" data-gdate="${entry.date}">${done ? '撤销' : '✓ 完成'}</button>` : ''}
         <button class="btn" data-gedit="${c.id}">编辑</button>
@@ -3718,9 +4926,6 @@ function openExamDetail(examId) {
   const btnJump = $('#exd-jump-week');
   if (btnJump && ex.date) {
     btnJump.onclick = () => {
-      if (data.prefs && data.prefs.examInGrid === false) {
-        data.prefs.examInGrid = true;
-      }
       if (Array.isArray(data.deletedExamTasks)) {
         data.deletedExamTasks = data.deletedExamTasks.filter(id => id !== ex.id);
       }
@@ -3796,7 +5001,37 @@ function openCourseEditor(id) {
   };
 }
 
-/* ---------- 自建任务编辑器（同时支持新建与完整编辑） ---------- */
+/* ---------- 课表页「新建」半屏双格引导弹窗（上 2/3 左右双选 + 下 1/3 时间选择方式对比说明） ---------- */
+function openNewCreateChooser() {
+  openSheet(`
+    <div class="nc-chooser">
+      <div class="nc-top">
+        <button type="button" class="nc-card nc-course" id="nc-pick-course">
+          <div class="nc-icon">
+            <svg viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="16" rx="3"/><path d="M3.5 9.5h17M9 4v16M9 14.8h11.5"/></svg>
+          </div>
+          <div class="nc-title">新建课程</div>
+          <div class="nc-sub">按第 1–12 节点选</div>
+        </button>
+        <button type="button" class="nc-card nc-event" id="nc-pick-event">
+          <div class="nc-icon">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12.5" r="8"/><path d="M12 8.2v4.5l3 1.8M8 3.2h8"/></svg>
+          </div>
+          <div class="nc-title">新建日程</div>
+          <div class="nc-sub">按几点几分自由定时</div>
+        </button>
+      </div>
+      <div class="nc-bottom">
+        <div class="nc-exp-row"><b class="nc-tag-c">新建课程</b><span>按学校<b>第 1–12 节</b>点选占用节次，整格对齐上下课时间。</span></div>
+        <div class="nc-exp-row"><b class="nc-tag-e">新建日程</b><span>按<b>具体几点几分</b>（或全天）自由设起止时间，按比例落在时间轴对应位置。</span></div>
+      </div>
+    </div>
+  `);
+  $('#nc-pick-course').onclick = () => openTaskEditor(null);
+  $('#nc-pick-event').onclick = () => openEventEditor(null);
+}
+
+/* ---------- 新建课程（按节次跨节多选，同时支持新建与完整编辑） ---------- */
 function openTaskEditor(editId) {
   const existing = editId ? data.courses.find(x => x.id === editId) : null;
   const today = new Date();
@@ -3812,8 +5047,8 @@ function openTaskEditor(editId) {
   const dayOpts = WEEK_CN.map((w, i) => `<option value="${i + 1}" ${i + 1 === defaultDay ? 'selected' : ''}>周${w}</option>`).join('');
   const periodChips = data.periods.map(p => `<button type="button" class="pchip${picked.has(p.n) ? ' on' : ''}" data-p="${p.n}">${p.n}</button>`).join('');
 
-  openSheet(`<h3>${existing ? '编辑自建任务' : '新建任务'}</h3>
-    <div class="field"><label>任务名称</label><input id="tk-name" value="${esc(existing ? existing.name : '')}" placeholder="如：交英语作业 / 图书馆自习"></div>
+  openSheet(`<h3>${existing ? '编辑课程' : '新建课程'}</h3>
+    <div class="field"><label>课程名称</label><input id="tk-name" value="${esc(existing ? existing.name : '')}" placeholder="如：线性代数 / 图书馆自习"></div>
     <div class="field"><label>地点（可留空）</label><input id="tk-room" value="${esc(existing ? (existing.room || '') : '')}" placeholder="如：图书馆3楼"></div>
     <div class="field"><label>星期</label><select id="tk-day">${dayOpts}</select></div>
     <div class="field"><label>节次（可跨节多选）</label>
@@ -3865,20 +5100,20 @@ function openTaskEditor(editId) {
   const delBtn = $('#tk-del');
   if (delBtn) {
     delBtn.onclick = () => {
-      if (!confirm(`删除任务「${existing.name}」？`)) return;
+      if (!confirm(`删除「${existing.name}」？`)) return;
       if (existing.examTaskId) {
         if (!Array.isArray(data.deletedExamTasks)) data.deletedExamTasks = [];
         if (data.deletedExamTasks.indexOf(existing.examTaskId) < 0) data.deletedExamTasks.push(existing.examTaskId);
       }
       data.courses = data.courses.filter(x => x.id !== existing.id);
-      save(); closeSheet(); refresh(); toast('已删除任务');
+      save(); closeSheet(); refresh(); toast('已删除');
     };
   }
 
   $('#tk-cancel').onclick = closeSheet;
   $('#tk-save').onclick = () => {
     const name = $('#tk-name').value.trim();
-    if (!name) { toast('请填写任务名称'); return; }
+    if (!name) { toast('请填写课程名称'); return; }
     const arr = Array.from(picked).sort((a, b) => a - b);
     if (!arr.length) { toast('请至少选一个节次'); return; }
     const day = +$('#tk-day').value;
@@ -3953,7 +5188,7 @@ function openEventEditor(id) {
       <div class="field"><label>开始时间（留空为全天）</label><input id="ev-start" type="time" value="${esc(e.start || '')}"></div>
       <div class="field"><label>结束时间</label><input id="ev-end" type="time" value="${esc(e.end || '')}"></div>
     </div>
-    <div class="field"><label>地点 / 备注</label><input id="ev-note" value="${esc(e.note || '')}" placeholder="如：德润楼302（开启联动后会显示在周课表）"></div>
+    <div class="field"><label>地点 / 备注</label><input id="ev-note" value="${esc(e.note || '')}" placeholder="如：德润楼302"></div>
     <div class="sheet-actions">
       ${existing ? '<button class="btn danger" id="ev-del-in">删除</button>' : ''}
       <button class="btn" id="ev-cancel">取消</button>
@@ -3995,8 +5230,8 @@ function openPeriodsEditor() {
       <span class="muted">–</span>
       <div class="field" style="margin:0"><input type="time" class="pe-e" data-idx="${idx}" value="${esc(p.e)}" style="height:36px"></div>
     </div>`).join('');
-  openSheet(`<h3>作息时间表</h3>
-    <div class="muted" style="margin:-4px 0 10px">门户导入时可自动校准，也可在此手动微调冬/夏令时上下课时间</div>
+  openSheet(`<h3>每节课上下课时间</h3>
+    <div class="muted" style="margin:-4px 0 10px">同步学校课表时会自动匹配学校作息，你也可以在这里手动微调</div>
     <div style="max-height:48vh;overflow-y:auto;padding-right:2px">${rows}</div>
     <div class="sheet-actions">
       <button class="btn" id="pe-reset">恢复默认</button>
@@ -4020,6 +5255,7 @@ function openPeriodsEditor() {
 
 /* ---------- 示例数据加载（方便电脑或空课表直接体验全部新特性） ---------- */
 function loadDemoExperienceData() {
+  if (typeof closeStartupLoginModal === 'function') closeStartupLoginModal(true);
   const mon = mondayOf(new Date());
   const dTue = ymd(addDays(mon, 1));
   const dWed = ymd(addDays(mon, 2));
@@ -4117,7 +5353,7 @@ function importData() {
       d.examUpdatedAt = d.examUpdatedAt || '';
       d.prefs = Object.assign({}, DEFAULT_PREFS, d.prefs || {});
       data = d; save(); closeSheet(); refresh(); toast('备份恢复成功');
-    } catch (e) { toast('JSON 解析失败，请检查内容'); }
+    } catch (e) { toast('备份内容格式不正确，请确认粘贴的是之前导出的完整备份内容'); }
   };
 }
 
@@ -4153,15 +5389,29 @@ function openDiagnostics() {
   };
 }
 
-/* ---------- 设置中心（含五项进阶功能的独立开关） ---------- */
+/* ---------- 设置中心（最顶端设置唯一大按钮登录窗口，不展示任何用户信息） ---------- */
 function renderSettings() {
+  if (typeof syncCheckinStateFromNative === 'function') syncCheckinStateFromNative();
   const prefs = Object.assign({}, DEFAULT_PREFS, data.prefs || {});
   const byDay = {};
   data.courses.forEach(c => { (byDay[c.day] = byDay[c.day] || []).push(c); });
   const courseCount = data.courses.filter(c => !c.custom).length;
   const taskCount = data.courses.filter(c => c.custom).length;
+  const hasEverLogged = !!(typeof checkinUi !== 'undefined' && checkinUi.state && (checkinUi.state.everLogged || checkinUi.state.loggedIn))
+    || data.courses.some(c => !c.custom && !c.manual);
 
-  let html = `<div class="section-label">我的课表</div>
+  let html = `<button type="button" class="settings-login-bigbtn" id="btn-settings-top-login">
+    <div class="slb-icon">
+      <svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.6-3 8.4-7 9.5-4-1.1-7-4.9-7-9.5V6l7-3z"/><path d="M9 12.2l2.1 2.1 4-4.2"/></svg>
+    </div>
+    <div class="slb-body">
+      <div class="slb-title">${hasEverLogged ? '重新登录学校账号' : '登录学校统一身份认证'}</div>
+      <div class="slb-sub">登录一次即可自动同步课表、考试安排与平安打卡</div>
+    </div>
+    <span class="slb-arrow">›</span>
+  </button>
+
+  <div class="section-label" style="margin-top:4px">我的课表</div>
   <div class="card" style="display:flex;gap:14px">
     <div style="flex:1"><div class="muted">正课</div><div style="font-size:20px;font-weight:700">${courseCount}</div></div>
     <div style="flex:1"><div class="muted">自建任务</div><div style="font-size:20px;font-weight:700">${taskCount}</div></div>
@@ -4175,37 +5425,19 @@ function renderSettings() {
     if (!ds.length) return;
     ds.sort();
     const fmt = x => x.slice(5).replace('-', '/');
-    html += `<div class="muted" style="margin:-2px 2px 12px">已导入门户课表范围：${fmt(ds[0])} – ${fmt(ds[ds.length - 1])}，共 ${ds.length} 节课</div>`;
+    html += `<div class="muted" style="margin:-2px 2px 12px">已同步课表范围：${fmt(ds[0])} – ${fmt(ds[ds.length - 1])}，共 ${ds.length} 节课</div>`;
   })();
-
-  html += `<div class="section-label">从学校门户同步（与平安打卡共享统一认证）</div>
-  <div class="list">
-    <button class="list-item" id="btn-portal">
-      <div class="li-main">
-        <div class="li-title">同步门户课表（${prefs.silentRefresh ? '已登录时静默刷新' : '打开网页导入'}）</div>
-        <div class="li-sub">${typeof window.Android !== 'undefined' ? '自动保留自建任务、检测调课，并顺带打通「平安打卡」免密续期' : '需要在安装版 App 内使用'}</div>
-      </div>
-      <span class="li-arrow">›</span>
-    </button>
-    <button class="list-item" id="btn-portal-web">
-      <div class="li-main">
-        <div class="li-title">打开门户登录网页</div>
-        <div class="li-sub">首次登录、切换账号或登录态过期时手动进入</div>
-      </div>
-      <span class="li-arrow">›</span>
-    </button>
-  </div>`;
 
   const remOpts = [
     { v: 0, t: '关闭' }, { v: 10, t: '10分钟' }, { v: 15, t: '15分钟' }, { v: 20, t: '20分钟' }, { v: 30, t: '30分钟' }
   ];
-  html += `<div class="section-label">进阶功能与体验开关（可自由启停）</div>
+  html += `<div class="section-label">提醒与上课时间</div>
   <div class="list">
     <div class="list-item" style="flex-direction:column;align-items:stretch;gap:8px">
       <div style="display:flex;justify-content:space-between;align-items:center">
         <div>
-          <div class="li-title">① 课前本地通知提醒</div>
-          <div class="li-sub">用系统精准闹钟提前推送教室与节次，零后台常驻耗电</div>
+          <div class="li-title">上课前发通知提醒</div>
+          <div class="li-sub">按所选时间提前发手机通知，提醒下节课的教室与节次</div>
         </div>
         ${typeof window.Android !== 'undefined' ? '<button class="chip sm" id="btn-test-remind" style="flex:0 0 auto;white-space:nowrap">测试通知</button>' : ''}
       </div>
@@ -4214,99 +5446,19 @@ function renderSettings() {
       </div>
     </div>
     ${+prefs.reminderMins > 0 ? `<button class="list-item" data-pref-toggle="reminderCustom">
-      <div class="li-main"><div class="li-title">自建任务也触发课前提醒</div><div class="li-sub">未完成的自建任务按相同提前量提醒</div></div>
+      <div class="li-main"><div class="li-title">考试与自建任务也提醒</div><div class="li-sub">未完成的考试和自建任务同样提前发手机通知</div></div>
       <span class="switch ${prefs.reminderCustom ? 'on' : ''}"></span>
     </button>` : ''}
-    <button class="list-item" data-pref-toggle="silentRefresh">
-      <div class="li-main">
-        <div class="li-title">② 无感静默刷新与调课对比</div>
-        <div class="li-sub">登录未过期时后台拉取课表并列出增删调课，免弹网页</div>
-      </div>
-      <span class="switch ${prefs.silentRefresh ? 'on' : ''}"></span>
-    </button>
-    <button class="list-item" data-pref-toggle="agendaInGrid">
-      <div class="li-main">
-        <div class="li-title">③ 将带时间的「日程」显示在周课表</div>
-        <div class="li-sub">自动换算节次并以「日程」角标混排到周视图与小组件</div>
-      </div>
-      <span class="switch ${prefs.agendaInGrid ? 'on' : ''}"></span>
-    </button>
-    <button class="list-item" data-pref-toggle="examInGrid">
-      <div class="li-main">
-        <div class="li-title">将教务「考试信息」自动添加为主课表自建任务</div>
-        <div class="li-sub">按考试时间自动换算节次生成单周自建任务，支持标记完成、改色编辑与上滑任务面板查看</div>
-      </div>
-      <span class="switch ${prefs.examInGrid !== false ? 'on' : ''}"></span>
-    </button>
-    <button class="list-item" data-pref-toggle="autoSyncPeriods">
-      <div class="li-main">
-        <div class="li-title">⑤ 导入时自动同步门户作息时间</div>
-        <div class="li-sub">读取门户 getSection 接口自动适配冬/夏令时</div>
-      </div>
-      <span class="switch ${prefs.autoSyncPeriods ? 'on' : ''}"></span>
-    </button>
     <button class="list-item" id="btn-periods">
-      <div class="li-main"><div class="li-title">查看 / 手动微调第 1–10 节作息表</div><div class="li-sub">当前首节 ${data.periods[0].s} · 末节 ${data.periods[data.periods.length - 1].e}</div></div>
+      <div class="li-main"><div class="li-title">每节课上下课时间</div><div class="li-sub">同步课表时自动匹配学校时间，也可点此手动微调（${data.periods[0].s} – ${data.periods[data.periods.length - 1].e}）</div></div>
       <span class="li-arrow">›</span>
     </button>
-  </div>`;
-
-  const wThemes = [
-    { k: 'light', t: '浅色白卡' }, { k: 'dark', t: '深色护眼' }, { k: 'follow', t: '跟随系统' }
-  ];
-  const wAlphas = [100, 85, 70, 55];
-  html += `<div class="section-label">④ 桌面小组件（2×3 整周课表）</div>
-  <div class="list">
-    <div class="list-item" style="flex-direction:column;align-items:stretch;gap:8px">
-      <div class="li-main"><div class="li-title">小组件配色模式</div><div class="li-sub">切换后桌面上的小组件会立即重绘生效</div></div>
-      <div class="chips">
-        ${wThemes.map(x => `<button class="chip sm ${prefs.widgetTheme === x.k ? 'on' : ''}" data-wtheme="${x.k}">${x.t}</button>`).join('')}
-      </div>
-    </div>
-    <div class="list-item" style="flex-direction:column;align-items:stretch;gap:8px">
-      <div class="li-main"><div class="li-title">小组件背景不透明度</div><div class="li-sub">调低可透出手机桌面壁纸</div></div>
-      <div class="chips">
-        ${wAlphas.map(a => `<button class="chip sm ${+prefs.widgetAlpha === a ? 'on' : ''}" data-walpha="${a}">${a}%</button>`).join('')}
-      </div>
-    </div>
-    <button class="list-item" id="btn-widget">
-      <div class="li-main"><div class="li-title">如何添加「绘课表」桌面小组件</div>
-      <div class="li-sub">2×3 整周高清缩略课表 · 每日零点与开机自动刷新</div></div>
-      <span class="li-arrow">›</span>
-    </button>
-  </div>`;
-
-  html += `<div class="section-label">课程与任务管理</div>
-  <div class="list">`;
-  let hasAnyCourse = false;
-  for (let d = 1; d <= 7; d++) {
-    const list = (byDay[d] || []).sort((a, b) => a.start - b.start);
-    if (!list.length) continue;
-    hasAnyCourse = true;
-    html += `<div class="list-item" style="background:var(--field);padding:7px 14px;pointer-events:none"><div class="li-title" style="font-size:12px;color:var(--sub)">周${WEEK_CN[d - 1]}</div></div>`;
-    html += list.map(c => {
-      const r = periodRange(c.start, c.span);
-      return `<button class="list-item" data-course-manage="${c.id}">
-        <span class="dot" style="--h:${courseHue(c)}"></span>
-        <div class="li-main"><div class="li-title">${esc(c.name)}</div>
-        <div class="li-sub">${c.custom ? '任务 · ' : (c.manual ? '手动 · ' : '')}${r.s}–${r.e}${c.room ? ' · ' + esc(c.room) : ''}${c.dates && c.dates.length ? ' · ' + c.dates.length + ' 次' : ' · 每周'}</div></div>
-        <span class="li-arrow">›</span>
-      </button>`;
-    }).join('');
-  }
-  if (!hasAnyCourse) {
-    html += `<div class="list-item" style="color:var(--sub);font-size:13px">暂无课程，可从上方门户导入或下方手动添加</div>`;
-  }
-  html += `</div>
-  <div style="display:flex;gap:8px;margin-top:10px">
-    <button class="btn" id="course-add">+ 手动加课</button>
-    <button class="btn" id="task-add-in-settings">+ 新建自建任务</button>
   </div>`;
 
   html += `<div class="section-label">应用外观</div>
   <div class="list">
     <div class="list-item" style="flex-wrap:wrap;gap:8px">
-      <div class="li-main"><div class="li-title">App 主题</div><div class="li-sub">跟随系统 / 浅色 / 深色</div></div>
+      <div class="li-main"><div class="li-title">深浅色模式</div><div class="li-sub">可跟随手机系统深色模式自动切换</div></div>
       <div class="chips" id="theme-chips">
         <button class="chip sm ${state.theme === 'auto' ? 'on' : ''}" data-theme="auto">跟随系统</button>
         <button class="chip sm ${state.theme === 'light' ? 'on' : ''}" data-theme="light">浅色</button>
@@ -4315,20 +5467,92 @@ function renderSettings() {
     </div>
   </div>`;
 
-  html += `<div class="section-label">日历导出与备份</div>
+  const wThemes = [
+    { k: 'light', t: '浅色白卡' }, { k: 'dark', t: '深色护眼' }, { k: 'follow', t: '跟随系统' }
+  ];
+  const wAlphas = [100, 85, 70, 55];
+  html += `<div class="section-label">桌面小组件（2×3 整周课表）</div>
   <div class="list">
-    <button class="list-item" id="btn-export-ics"><div class="li-main"><div class="li-title">导出 .ics 日历文件</div><div class="li-sub">一键导入小米系统日历、Apple 日历或手环提醒</div></div><span class="li-arrow">›</span></button>
-    <button class="list-item" id="btn-export"><div class="li-main"><div class="li-title">导出 JSON 备份</div><div class="li-sub">完整备份课程、自建任务、日程与偏好设置</div></div><span class="li-arrow">›</span></button>
-    <button class="list-item" id="btn-import"><div class="li-main"><div class="li-title">导入 JSON 备份</div><div class="li-sub">从备份文本恢复</div></div><span class="li-arrow">›</span></button>
-    <button class="list-item" id="btn-load-demo"><div class="li-main"><div class="li-title">加载示例课表与日程（体验用）</div><div class="li-sub">快速填入测试课程、重叠任务与讲座日程以体验新功能</div></div><span class="li-arrow">›</span></button>
-    <button class="list-item" id="btn-reset"><div class="li-main"><div class="li-title" style="color:var(--danger)">清空全部数据</div><div class="li-sub">删除所有课程、任务与日程，恢复初始空状态</div></div><span class="li-arrow">›</span></button>
+    <div class="list-item" style="flex-direction:column;align-items:stretch;gap:8px">
+      <div class="li-main"><div class="li-title">小组件配色</div><div class="li-sub">切换后手机桌面上的课表小组件立即变色</div></div>
+      <div class="chips">
+        ${wThemes.map(x => `<button class="chip sm ${prefs.widgetTheme === x.k ? 'on' : ''}" data-wtheme="${x.k}">${x.t}</button>`).join('')}
+      </div>
+    </div>
+    <div class="list-item" style="flex-direction:column;align-items:stretch;gap:8px">
+      <div class="li-main"><div class="li-title">小组件背景不透明度</div><div class="li-sub">数值越低越透明，能透出手机桌面壁纸</div></div>
+      <div class="chips">
+        ${wAlphas.map(a => `<button class="chip sm ${+prefs.widgetAlpha === a ? 'on' : ''}" data-walpha="${a}">${a}%</button>`).join('')}
+      </div>
+    </div>
+    <button class="list-item" id="btn-widget">
+      <div class="li-main"><div class="li-title">如何把课表放到手机桌面</div>
+      <div class="li-sub">查看添加 2×3 整周课表桌面小组件的步骤</div></div>
+      <span class="li-arrow">›</span>
+    </button>
   </div>`;
 
-  html += `<div class="section-label">诊断与关于</div>
+  const orderedEntries = [];
+  for (let d = 1; d <= 7; d++) {
+    const list = (byDay[d] || []).slice().sort((a, b) => a.start - b.start);
+    list.forEach(c => orderedEntries.push({ day: d, c }));
+  }
+  const totalMgrCount = orderedEntries.length;
+  const FOLD_LIMIT = 3;
+  const canFoldMgr = totalMgrCount > FOLD_LIMIT;
+  const mgrOpen = canFoldMgr && !!state.courseMgrOpen;
+  const shownEntries = (!canFoldMgr || mgrOpen) ? orderedEntries : orderedEntries.slice(0, FOLD_LIMIT);
+  const hiddenMgrCount = Math.max(0, totalMgrCount - shownEntries.length);
+
+  html += `<div class="section-label" style="display:flex;justify-content:space-between;align-items:center">
+    <span>课程与任务管理${totalMgrCount ? `（共 ${totalMgrCount} 项）` : ''}</span>
+    ${mgrOpen ? '<button type="button" id="btn-course-mgr-top" style="color:var(--accent);font-size:12px;font-weight:500">收起 ▴</button>' : ''}
+  </div>
+  <div class="list">`;
+  if (!totalMgrCount) {
+    html += `<div class="list-item" style="color:var(--sub);font-size:13px">暂无课程，可从最顶端登录导入或点下方按钮手动添加</div>`;
+  } else {
+    let lastDay = -1;
+    shownEntries.forEach(({ day, c }) => {
+      if (day !== lastDay) {
+        lastDay = day;
+        html += `<div class="list-item" style="background:var(--field);padding:7px 14px;pointer-events:none"><div class="li-title" style="font-size:12px;color:var(--sub)">周${WEEK_CN[day - 1]}</div></div>`;
+      }
+      const r = periodRange(c.start, c.span);
+      html += `<button type="button" class="list-item" data-course-manage="${c.id}">
+        <span class="dot" style="--h:${courseHue(c)}"></span>
+        <div class="li-main"><div class="li-title">${esc(c.name)}</div>
+        <div class="li-sub">${c.custom ? '任务 · ' : (c.manual ? '手动 · ' : '')}${r.s}–${r.e}${c.room ? ' · ' + esc(c.room) : ''}${c.dates && c.dates.length ? ' · ' + c.dates.length + ' 次' : ' · 每周'}</div></div>
+        <span class="li-arrow">›</span>
+      </button>`;
+    });
+    if (canFoldMgr) {
+      html += `<button type="button" class="ck-drawer-handle" id="btn-course-mgr-drawer">
+        <span>${mgrOpen ? '收起列表（仅显示前 3 项）' : `展开其余 ${hiddenMgrCount} 项课程与任务`}</span>
+        <i class="ck-caret">${mgrOpen ? '▴' : '▾'}</i>
+      </button>`;
+    }
+  }
+  html += `</div>
+  <div style="display:flex;gap:8px;margin-top:10px">
+    <button class="btn" id="course-add">+ 手动加课</button>
+    <button class="btn" id="task-add-in-settings">+ 新建自建任务</button>
+  </div>`;
+
+  html += `<div class="section-label">日历导出与备份</div>
+  <div class="list">
+    <button class="list-item" id="btn-export-ics"><div class="li-main"><div class="li-title">导出到手机系统日历（.ics）</div><div class="li-sub">生成日历文件，可导入系统自带日历或手环提醒</div></div><span class="li-arrow">›</span></button>
+    <button class="list-item" id="btn-export"><div class="li-main"><div class="li-title">导出备份文件（JSON）</div><div class="li-sub">把当前所有课程、任务和日程保存为备份文件</div></div><span class="li-arrow">›</span></button>
+    <button class="list-item" id="btn-import"><div class="li-main"><div class="li-title">恢复备份（JSON）</div><div class="li-sub">粘贴之前导出的备份内容恢复数据</div></div><span class="li-arrow">›</span></button>
+    <button class="list-item" id="btn-load-demo"><div class="li-main"><div class="li-title">载入示例课表（体验用）</div><div class="li-sub">填入测试用的课程、考试和重叠任务看看效果</div></div><span class="li-arrow">›</span></button>
+    <button class="list-item" id="btn-reset"><div class="li-main"><div class="li-title" style="color:var(--danger)">清空全部数据</div><div class="li-sub">删除本机保存的所有课程、考试、任务与日程</div></div><span class="li-arrow">›</span></button>
+  </div>`;
+
+  html += `<div class="section-label">问题排查与关于</div>
   <div class="list" style="margin-bottom:10px">
     <button class="list-item" id="btn-diag">
-      <div class="li-main"><div class="li-title">查看诊断日志</div>
-      <div class="li-sub">查看前端与原生运行状态，排查同步问题</div></div>
+      <div class="li-main"><div class="li-title">运行日志（反馈问题用）</div>
+      <div class="li-sub">遇到异常时可在此复制运行日志发给开发者排查</div></div>
       <span class="li-arrow">›</span>
     </button>
   </div>
@@ -4343,7 +5567,25 @@ function renderSettings() {
 
 
 
-/* ================= 06. 全局事件路由、主题联动与启动入口 ================= */
+/* ================= 06. 全局事件路由、主题联动与初次启动登录入口 ================= */
+const INIT_LOGIN_FLAG = 'hkb-init-login-v13';
+
+function openStartupLoginModal() {
+  const mask = $('#startupLoginMask');
+  if (mask) mask.classList.add('show');
+}
+
+function closeStartupLoginModal(markDone) {
+  if (markDone) {
+    try {
+      localStorage.setItem(INIT_LOGIN_FLAG, '1');
+      localStorage.setItem('hkb-init-login-done', '1');
+    } catch (e) {}
+  }
+  const mask = $('#startupLoginMask');
+  if (mask) mask.classList.remove('show');
+}
+
 function refresh() {
   setTimeout(() => { if (window.__syncBar) window.__syncBar(); }, 0);
   if (state.tab === 'week') renderWeek();
@@ -4354,6 +5596,7 @@ function refresh() {
 }
 
 function switchTab(tab) {
+  if (tab !== 'settings') state.courseMgrOpen = false;
   state.tab = tab;
   $$('#tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + tab));
@@ -4361,7 +5604,8 @@ function switchTab(tab) {
   if (tab !== 'week') {
     $('#barTitle').textContent = titles[tab] || '绘课表';
     if (tab === 'checkin') {
-      $('#barSub').textContent = '与课表共享统一身份认证 · 夜间自动打卡';
+      $('#barSub').textContent = '与课表共用学校登录 · 每晚自动打卡';
+      if (typeof resetCheckinDrawerDefault === 'function') resetCheckinDrawerDefault();
     } else if (tab === 'agenda' && typeof updateAgendaHeaderSub === 'function') {
       updateAgendaHeaderSub();
     } else {
@@ -4401,7 +5645,7 @@ const _ckMask = $('#ckErrMask');
 if (_ckMask) _ckMask.addEventListener('click', e => { if (e.target === _ckMask) closeCheckinErrorModal(); });
 $$('#tabbar button').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
 $('#btnThisWeek').addEventListener('click', () => { state.weekOffset = 0; renderWeek(); });
-$('#btnNewTask').addEventListener('click', () => openTaskEditor(null));
+$('#btnNewTask').addEventListener('click', () => openNewCreateChooser());
 
 document.addEventListener('click', ev => {
   // 1) 打勾按钮优先处理（阻止冒泡进详情）
@@ -4427,43 +5671,40 @@ document.addEventListener('click', ev => {
     '[data-pref-toggle]', '[data-remind-min]', '[data-wtheme]', '[data-walpha]',
     '[data-week]', '[data-gedit]', '[data-gdel]', '[data-gdone]',
     '[data-gev-edit]', '[data-gev-del]', '[data-gev-done]', '[data-tdetail]',
-    '[data-exam-detail]', '#today-go-exams',
-    '#btn-sync-exams', '#btn-open-exam-web', '#btn-toggle-examgrid',
+    '[data-tevdetail]', '[data-tgroup]',
+    '[data-exam-detail]',
+    '#btn-sync-exams',
     '[data-ck-toggle]', '[data-ck-rec-err]', '#ck-hero-err',
+    '#ck-master-toggle', '#ck-drawer-btn',
     '#btnCheckinLog', '#ck-open-logs', '#ck-run-now', '#ck-query-now',
-    '#ck-auth-unified', '#ck-auth-reuse', '#ck-auth-sms', '#ck-auth-logout',
-    '#ck-battery', '#ck-app-settings',
-    '#ev-add', '#btn-toggle-aggrid', '#course-add', '#task-add-in-settings',
+    '#ck-notif', '#ck-battery', '#ck-exact-alarm', '#ck-app-settings',
+    '#btn-settings-top-login', '#btn-startup-login', '#btn-startup-skip',
+    '#btn-course-mgr-drawer', '#btn-course-mgr-top',
+    '#ev-add', '#course-add', '#task-add-in-settings',
     '#btn-export', '#btn-export-ics', '#btn-import', '#btn-load-demo', '#btn-reset',
-    '#btn-portal', '#btn-portal-web', '#btn-periods', '#btn-test-remind',
-    '#empty-import', '#empty-add', '#empty-demo', '#btn-diag', '#btn-widget', '#barTitleWrap'
+    '#btn-periods', '#btn-test-remind',
+    '#empty-go-settings', '#empty-add', '#empty-demo', '#btn-diag', '#btn-widget', '#barTitleWrap'
   ].join(','));
   if (!t) return;
 
-  // 日程页「我的考试」分区路由处理
-  if (t.id === 'today-go-exams') {
-    switchTab('agenda');
-    setTimeout(() => {
-      const sec = $('#my-exams-sec');
-      if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 40);
+  // 全局唯一登录入口：初次启动弹窗与设置最顶端大按钮
+  if (t.id === 'btn-startup-login') {
+    closeStartupLoginModal(true);
+    return openUnifiedLoginEntry();
+  }
+  if (t.id === 'btn-startup-skip') {
+    closeStartupLoginModal(true);
     return;
   }
+  if (t.id === 'btn-settings-top-login') {
+    return openUnifiedLoginEntry();
+  }
+
+  // 日程页「我的考试」分区路由处理
   if (t.dataset.examDetail) {
     return openExamDetail(t.dataset.examDetail);
   }
-  if (t.id === 'btn-sync-exams') return triggerExamSync(false);
-  if (t.id === 'btn-open-exam-web') return triggerExamSync(true);
-  if (t.id === 'btn-toggle-examgrid') {
-    data.prefs = Object.assign({}, DEFAULT_PREFS, data.prefs || {});
-    data.prefs.examInGrid = data.prefs.examInGrid === false;
-    const sr = syncExamsToCourseTasks({ forceRestore: data.prefs.examInGrid });
-    save(); refresh();
-    toast(data.prefs.examInGrid
-      ? `已将 ${sr.added + sr.updated} 场考试作为自建任务添加到主课表`
-      : '已从主课表移除自动生成的考试任务');
-    return;
-  }
+  if (t.id === 'btn-sync-exams') return triggerExamSync();
 
   // 平安打卡路由处理
   if (t.id === 'ck-hero-err') {
@@ -4489,67 +5730,87 @@ document.addEventListener('click', ev => {
   if (t.id === 'btnCheckinLog' || t.id === 'ck-open-logs') return openCheckinLogsSheet();
   if (t.id === 'ck-run-now') return triggerCheckinRunNow();
   if (t.id === 'ck-query-now') return triggerCheckinQuery(false);
-  if (t.id === 'ck-auth-unified') {
-    if (window.Android && window.Android.openUnifiedAuth) {
-      window.Android.openUnifiedAuth(data.courses.length === 0);
-    } else {
-      toast('统一身份认证登录需在 Android 安装版 App 内打开');
-    }
+  if (t.id === 'ck-drawer-btn') {
+    checkinUi.drawerOpen = !checkinUi.drawerOpen;
+    renderCheckin();
     return;
   }
-  if (t.id === 'ck-auth-reuse') {
-    if (window.Android && window.Android.trySilentBindCheckin) {
-      toast('正在检测并复用课表统一认证会话…');
-      window.Android.trySilentBindCheckin();
-    } else {
-      toast('请在 Android 安装版 App 内使用');
+  if (t.id === 'ck-master-toggle') {
+    const m = checkinMasterInfo(checkinUi.state);
+    if (m.isMixed) {
+      checkinUi.drawerOpen = true;
+      renderCheckin();
+      toast('已单独调整过子开关；把下方 3 个开关全部打开或全部关闭即可恢复总开关', 2600);
+      return;
     }
-    return;
-  }
-  if (t.id === 'ck-auth-sms') return openCheckinSmsSheet();
-  if (t.id === 'ck-auth-logout') {
-    if (!confirm('确定解除平安打卡账号绑定并关闭自动打卡闹钟吗？（已导入的课表不受影响）')) return;
-    if (window.Android && window.Android.checkinLogout) {
-      const raw = window.Android.checkinLogout();
+    const nextVal = !m.allOn;
+    if (window.Android && window.Android.setCheckinMaster) {
+      const raw = window.Android.setCheckinMaster(nextVal);
       if (raw) Object.assign(checkinUi.state, JSON.parse(raw));
     } else {
-      checkinUi.state.loggedIn = false;
+      checkinUi.state.auto = nextVal;
+      checkinUi.state.recheck = nextVal;
+      checkinUi.state.keepalive = nextVal;
     }
     renderCheckin();
-    toast('已解除平安打卡绑定');
+    toast(nextVal ? '已开启自动打卡总开关' : '已关闭自动打卡总开关');
     return;
   }
   if (t.dataset.ckToggle) {
     const k = t.dataset.ckToggle;
-    const nextVal = !checkinUi.state[k];
+    const curVal = !!checkinUi.state[k];
+    const nextVal = !curVal;
     if (window.Android && window.Android.setCheckinPref) {
       const raw = window.Android.setCheckinPref(k, nextVal);
       if (raw) Object.assign(checkinUi.state, JSON.parse(raw));
     } else {
       checkinUi.state[k] = nextVal;
     }
+    const afterM = checkinMasterInfo(checkinUi.state);
+    if (afterM.isMixed) {
+      checkinUi.drawerOpen = true;
+    }
     renderCheckin();
     const names = {
-      auto: '每日自动打卡',
-      recheck: '22:35 终局复核',
-      heartbeat: '后台 15 分钟诊断心跳',
-      exitWarn: '退出界面提醒通知'
+      auto: '每晚自动打卡',
+      recheck: '22:35 打卡结果通知',
+      keepalive: '自动延长登录有效期'
     };
-    toast((names[k] || '设置') + '已' + (nextVal ? '开启' : '关闭'));
+    if (!afterM.isMixed) {
+      toast((names[k] || '设置') + '已' + (nextVal ? '开启' : '关闭') + '（总开关已恢复可用）');
+    } else {
+      toast((names[k] || '设置') + '已' + (nextVal ? '开启' : '关闭'));
+    }
+    return;
+  }
+  if (t.id === 'ck-notif') {
+    if (window.Android && window.Android.requestCheckinNotificationPerm) {
+      window.Android.requestCheckinNotificationPerm();
+    } else {
+      toast('通知权限需在手机安装版 App 内开启');
+    }
+    return;
+  }
+  if (t.id === 'ck-exact-alarm') {
+    if (window.Android && window.Android.requestExactAlarmPerm) {
+      window.Android.requestExactAlarmPerm();
+    } else {
+      toast('闹钟权限需在手机安装版 App 内开启');
+    }
     return;
   }
   if (t.id === 'ck-battery') {
     if (window.Android && window.Android.requestBatteryWhitelist) {
       if (checkinUi.state.batteryWhitelisted) {
-        openSheet(`<h3>电池优化白名单已开启</h3>
-          <div class="card muted" style="font-size:12.5px;line-height:1.75">
-            当前已处于系统<b>「无限制 / 忽略电池优化」</b>白名单中。<br>
-            · <b>核心作用</b>：解除手机息屏深度休眠（Doze）下的后台断网限制，确保夜间 21:05 闹钟唤醒瞬间能正常发出打卡请求；<br>
-            · <b>耗电影响</b>：仅在闹钟唤醒的数秒内联网，平时零后台常驻、不增加额外耗电。<br>
-            （Android 系统规定应用无法自行关闭白名单，如需关闭可前往系统设置修改）
+        openSheet(`<h3>锁屏后台联网权限已开启</h3>
+          <div class="card muted" style="font-size:13px;line-height:1.75">
+            手机已允许绘课表在锁屏休眠后临时联网完成打卡。<br>
+            · <b>有什么用</b>：手机熄屏一段时间后会默认切断后台应用网络，开启后晚上 21:05 闹钟响起时才能正常发出打卡请求；<br>
+            · <b>费不费电</b>：只在定时打卡唤醒的几秒钟里联网，平时不在后台常驻，几乎不费电。<br>
+            （安卓系统规定应用无法自己取消该权限，如需关闭可前往手机系统设置修改）
           </div>
           <div class="sheet-actions">
-            <button class="btn" id="bw-settings">前往系统设置</button>
+            <button class="btn" id="bw-settings">打开系统设置</button>
             <button class="btn primary" id="bw-ok">保持开启</button>
           </div>`);
         setTimeout(() => {
@@ -4561,27 +5822,27 @@ document.addEventListener('click', ev => {
         window.Android.requestBatteryWhitelist();
       }
     } else {
-      toast('电池优化白名单需在 Android 安装版 App 内申请');
+      toast('该系统权限需在手机安装版 App 内开启');
     }
     return;
   }
   if (t.id === 'ck-app-settings') {
-    if (window.Android && window.Android.openAppSettings) {
+    if (window.Android && window.Android.openAutoStartSettings) {
+      window.Android.openAutoStartSettings();
+    } else if (window.Android && window.Android.openAppSettings) {
       window.Android.openAppSettings();
     } else {
-      toast('系统应用设置需在 Android 安装版 App 内打开');
+      toast('系统应用设置需在手机安装版 App 内打开');
     }
     return;
   }
 
-  if (t.id === 'ev-add') return openEventEditor(null);
-  if (t.id === 'btn-toggle-aggrid') {
-    data.prefs = Object.assign({}, DEFAULT_PREFS, data.prefs || {});
-    data.prefs.agendaInGrid = !data.prefs.agendaInGrid;
-    save(); refresh();
-    toast(data.prefs.agendaInGrid ? '已开启：带时间日程同步显示在周课表' : '已关闭日程周表联动');
+  if (t.id === 'btn-course-mgr-drawer' || t.id === 'btn-course-mgr-top') {
+    state.courseMgrOpen = !state.courseMgrOpen;
+    renderSettings();
     return;
   }
+  if (t.id === 'ev-add') return openEventEditor(null);
   if (t.id === 'course-add') return openCourseEditor(null);
   if (t.id === 'task-add-in-settings') return openTaskEditor(null);
   if (t.dataset.evEdit) return openEventEditor(t.dataset.evEdit);
@@ -4603,7 +5864,6 @@ document.addEventListener('click', ev => {
     const k = t.dataset.prefToggle;
     data.prefs = Object.assign({}, DEFAULT_PREFS, data.prefs || {});
     data.prefs[k] = !data.prefs[k];
-    if (k === 'examInGrid') syncExamsToCourseTasks({ forceRestore: data.prefs.examInGrid });
     save(); renderSettings();
     toast('设置已更新');
     return;
@@ -4639,6 +5899,16 @@ document.addEventListener('click', ev => {
     if (window.__lastSheetDrag && Date.now() - window.__lastSheetDrag < 300) return;
     if (taskSheetOpen) closeTaskSheet();
     return openCourseDetail(t.dataset.tdetail, t.dataset.tdate);
+  }
+  if (t.dataset.tevdetail) {
+    if (window.__lastSheetDrag && Date.now() - window.__lastSheetDrag < 300) return;
+    if (taskSheetOpen) closeTaskSheet();
+    return openEventDetail(t.dataset.tevdetail, t.dataset.tdate);
+  }
+  if (t.dataset.tgroup) {
+    if (window.__lastSheetDrag && Date.now() - window.__lastSheetDrag < 300) return;
+    if (taskSheetOpen) closeTaskSheet();
+    try { return openGroupDetail(JSON.parse(t.dataset.tgroup)); } catch (e) { return; }
   }
 
   // 重叠组合抽屉动作
@@ -4702,8 +5972,7 @@ document.addEventListener('click', ev => {
   if (t.id === 'btn-periods') return openPeriodsEditor();
   if (t.id === 'btn-diag') return openDiagnostics();
   if (t.id === 'empty-add') return openCourseEditor(null);
-  if (t.id === 'empty-import' || t.id === 'btn-portal') return triggerPortalImport(false);
-  if (t.id === 'btn-portal-web') return triggerPortalImport(true);
+  if (t.id === 'empty-go-settings') return routeToSettingsForRelogin('请点击最顶端的登录按钮一键导入学校数据');
   if (t.id === 'empty-demo' || t.id === 'btn-load-demo') {
     if (data.courses.length && !confirm('加载示例数据将覆盖当前课表（可先导出备份），确定继续吗？')) return;
     return loadDemoExperienceData();
@@ -4716,6 +5985,16 @@ document.addEventListener('click', ev => {
     const keepPrefs = clone(data.prefs || DEFAULT_PREFS);
     data = clone(DEFAULT_DATA);
     data.prefs = keepPrefs;
+    try {
+      localStorage.removeItem(INIT_LOGIN_FLAG);
+      localStorage.removeItem('hkb-init-login-done');
+    } catch (e) {}
+    try {
+      if (window.Android && window.Android.resetCheckinSwitches) {
+        const raw = window.Android.resetCheckinSwitches();
+        if (raw) Object.assign(checkinUi.state, JSON.parse(raw));
+      }
+    } catch (e) {}
     save(); refresh(); toast('已清空全部数据');
   }
 });
@@ -4725,6 +6004,11 @@ window.__setInsets = function (t, b) {
   const r = document.documentElement;
   if (typeof t === 'number') r.style.setProperty('--inset-top', t + 'px');
   if (typeof b === 'number') r.style.setProperty('--inset-bottom', b + 'px');
+};
+
+window.__onUnifiedLoginComplete = function (raw) {
+  closeStartupLoginModal(true);
+  setTimeout(function () { handleUnifiedLoginComplete(raw); }, 25);
 };
 
 window.__importPortal = function (raw) {
@@ -4744,12 +6028,12 @@ window.__importExams = function (raw) {
 };
 
 window.__onSilentExamResult = function (raw) {
-  setTimeout(function () { applyImportedExams(raw, { silent: true, term: data.examTerm }); }, 20);
+  setTimeout(function () { applyImportedExams(raw, { silent: true }); }, 20);
 };
 
 window.__onNotifPermResult = function (granted) {
   if (!granted) {
-    toast('未授予通知权限，课前提醒可能无法弹出，请在系统设置中开启通知', 3000);
+    toast('尚未开启通知权限，提醒可能无法弹出，可在手机系统设置中开启绘课表通知', 3000);
   }
 };
 
@@ -4763,7 +6047,7 @@ window.__onNotifPermResult = function (granted) {
     if (state.theme === 'auto') setTheme('auto');
   });
   if (typeof window.Android !== 'undefined') $('#btnImportTop').classList.remove('hidden');
-  $('#btnImportTop').addEventListener('click', () => triggerPortalImport(false));
+  $('#btnImportTop').addEventListener('click', () => triggerPortalImport());
   window.addEventListener('error', function (e) {
     jsDiag('JS错误: ' + (e.message || '') + ' @' + String(e.filename || '').split('/').pop() + ':' + (e.lineno || 0));
   });
@@ -4778,12 +6062,18 @@ window.__onNotifPermResult = function (granted) {
   window.addEventListener('resize', () => { window.__syncBar(); });
   window.__syncBar();
   jsDiag('启动 绘课表 v' + APP_VERSION);
-  if (Array.isArray(data.exams) && data.exams.length && (!data.prefs || data.prefs.examInGrid !== false)) {
+  if (Array.isArray(data.exams) && data.exams.length) {
     const sr = syncExamsToCourseTasks({ forceRestore: false });
     if (sr.added > 0 || sr.removed > 0) save();
   }
   syncWidget();
   switchTab('week');
+  try {
+    if (typeof syncCheckinStateFromNative === 'function') syncCheckinStateFromNative();
+    if (!localStorage.getItem(INIT_LOGIN_FLAG)) {
+      openStartupLoginModal();
+    }
+  } catch (e) {}
   if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 

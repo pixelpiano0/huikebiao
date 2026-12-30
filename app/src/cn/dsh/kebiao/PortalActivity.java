@@ -3,6 +3,7 @@ package cn.dsh.kebiao;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
@@ -26,45 +27,52 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import cn.dsh.kebiao.checkin.CheckinAuth;
+import java.io.File;
+import java.io.FileOutputStream;
 
+import cn.dsh.kebiao.checkin.CheckinAuth;
+import cn.dsh.kebiao.checkin.CheckinStore;
+
+/**
+ * 统一身份认证全功能单次登录页：
+ * 用户只需在学校 WebVPN 统一认证页完成一次登录，状态机自动依次完成：
+ * 1) 学工一校通（平安打卡）跨平面签发 tgc → 换取 7 天令牌并激活 75 分钟会话保活；
+ * 2) 融合门户（ScheduleCenter）唤醒日历并抓取 20 周课表、教学周及作息节次；
+ * 3) 强智教务（jwxt）单点登录抓取本学期考试安排 + 原生一手课表兜底。
+ */
 public class PortalActivity extends Activity {
+
+    private static final int STAGE_WAIT_LOGIN = 0;
+    private static final int STAGE_SIMP = 1;
+    private static final int STAGE_PORTAL = 2;
+    private static final int STAGE_JWXT = 3;
+    private static final int STAGE_DONE = 4;
 
     private WebView web;
     private TextView hint;
+    private Button actionBtn;
     private LinearLayout overlay;
     private TextView overlayText;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private boolean autoTried = false;
-    private boolean autoMode = false;
-    private int pollTries = 0;
+    private int stage = STAGE_WAIT_LOGIN;
 
-    private boolean unifiedAuthMode = false;
-    private boolean examMode = false;
-    private String examTerm = "";
-    private boolean examSsoJumped = false;
-    private boolean examGrabbing = false;
-    private boolean triedDirectCampusFallback = false;
+    private volatile boolean checkinBoundOk = false;
+    private Thread checkinBindThread = null;
+    private String portalPayloadPath = null;
+    private boolean portalHasCourses = false;
+    private String examPayloadPath = null;
 
-    private boolean alsoSyncTimetable = true;
-    private boolean checkinBindStarted = false;
-    private boolean checkinBoundOk = false;
+    private int portalTokenPolls = 0;
+    private boolean portalGrabFired = false;
+    private boolean jwxtGrabFired = false;
+    private boolean triedDirectJwxt = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Diag.init(this);
-
-        Intent launch = getIntent();
-        String mode = launch != null ? launch.getStringExtra("mode") : null;
-        unifiedAuthMode = "unified_auth".equals(mode);
-        examMode = "exams".equals(mode);
-        examTerm = (launch != null && launch.getStringExtra("examTerm") != null)
-                ? launch.getStringExtra("examTerm") : "";
-        alsoSyncTimetable = launch == null || launch.getBooleanExtra("alsoSyncTimetable", true);
-        Diag.add("portal", "onCreate mode=" + (examMode ? "exams" : (unifiedAuthMode ? "unified_auth" : "portal"))
-                + " syncTable=" + alsoSyncTimetable + " term=" + examTerm);
+        Diag.add("portal", "onCreate unified single-login pipeline");
 
         final FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.WHITE);
@@ -88,40 +96,32 @@ public class PortalActivity extends Activity {
         });
 
         hint = new TextView(this);
-        if (examMode) {
-            hint.setText("登录 WebVPN（融合门户账号）后自动跳转教务读取考试");
-        } else if (unifiedAuthMode) {
-            hint.setText("统一认证登录（自动打通平安打卡与课表）");
-        } else {
-            hint.setText("登录后自动同步课表并打通平安打卡");
-        }
+        hint.setText("登录一次统一身份认证，自动同步课表、考试与平安打卡");
         hint.setTextSize(12);
         hint.setTextColor(Color.parseColor("#666C76"));
         hint.setSingleLine(true);
-        LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         hintLp.setMargins(dp(8), 0, dp(8), 0);
 
-        Button imp = new Button(this);
-        imp.setText(examMode ? "手动抓取" : (unifiedAuthMode && !alsoSyncTimetable ? "完成绑定" : "手动导入"));
-        imp.setTextSize(13);
-        imp.setAllCaps(false);
-        imp.setOnClickListener(new View.OnClickListener() {
+        actionBtn = new Button(this);
+        actionBtn.setText("刷新页面");
+        actionBtn.setTextSize(13);
+        actionBtn.setAllCaps(false);
+        actionBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                if (examMode) {
-                    handleManualExamClick();
-                } else if (unifiedAuthMode && !alsoSyncTimetable) {
-                    tryBindCheckinFromPage(true);
+                if (web == null) return;
+                if (stage == STAGE_WAIT_LOGIN) {
+                    web.loadUrl(PortalScripts.WEBVPN_AUTH_LOGIN);
                 } else {
-                    autoMode = false;
-                    showOverlay("正在同步课程与教学周信息…");
-                    grab();
+                    Toast.makeText(PortalActivity.this, "正在自动同步全平台数据，请稍候…", Toast.LENGTH_SHORT).show();
                 }
             }
         });
 
         bar.addView(back);
         bar.addView(hint, hintLp);
-        bar.addView(imp);
+        bar.addView(actionBtn);
 
         web = new WebView(this);
         WebSettings s = web.getSettings();
@@ -144,43 +144,84 @@ public class PortalActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                if (Build.VERSION.SDK_INT >= 21 && request != null && request.getUrl() != null) {
+                    if (interceptSimpTgcIfPresent(view, request.getUrl().toString())) {
+                        return true;
+                    }
+                }
                 return false;
             }
 
             @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                return interceptSimpTgcIfPresent(view, url);
+            }
+
+            @Override
+            public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                interceptSimpTgcIfPresent(view, url);
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
-                Diag.add("portal", "onPageFinished " + url);
+                Diag.add("portal", "stage=" + stage + " onPageFinished " + url);
                 flushCookiesSafely();
-                if (examMode) {
-                    onExamPageFinished(view, url);
+                if (url == null || isFinishing() || stage == STAGE_DONE) return;
+
+                if (interceptSimpTgcIfPresent(view, url)) {
                     return;
                 }
-                if (url != null && url.indexOf("portal.csuft.edu.cn") >= 0) {
-                    view.evaluateJavascript(PortalScripts.HOOK_JS, null);
-                    if (unifiedAuthMode && !alsoSyncTimetable) {
-                        tryBindCheckinFromPage(false);
-                    } else {
-                        trySilentBindCheckinInBackground();
-                        startLoginWatch();
+
+                if (stage == STAGE_WAIT_LOGIN) {
+                    if (url.indexOf("webvpn.csuft.edu.cn/site-nav") >= 0) {
+                        onWebvpnAuthenticated();
                     }
-                } else if (!unifiedAuthMode) {
-                    startLoginWatch();
+                    return;
+                }
+
+                if (stage == STAGE_PORTAL) {
+                    if (url.indexOf("portal-csuft-edu-cn") >= 0 || url.indexOf("portal.csuft.edu.cn") >= 0) {
+                        if (url.indexOf("ticket=") >= 0 || url.indexOf("redirect=true") >= 0 || url.indexOf("path=") >= 0) {
+                            Diag.add("portal", "门户处于 ticket 跳板页，等待落稳至 main.html");
+                            return;
+                        }
+                        view.evaluateJavascript(PortalScripts.HOOK_JS, null);
+                        startPortalTokenPoll();
+                    }
+                    return;
+                }
+
+                if (stage == STAGE_JWXT) {
+                    if (!jwxtGrabFired
+                            && url.indexOf("/jsxsd/") >= 0
+                            && url.indexOf("sso.jsp") < 0
+                            && url.indexOf("/cas/login") < 0
+                            && url.indexOf("/auth/login") < 0) {
+                        jwxtGrabFired = true;
+                        // 已成功进入教务首页，重置充裕的抓取超时窗口（避免前面 SSO 跳转耗时挤占接口预算）
+                        handler.removeCallbacks(stageTimeoutRunnable);
+                        handler.postDelayed(stageTimeoutRunnable, 20000);
+                        final boolean needKbFallback = !portalHasCourses;
+                        handler.postDelayed(new Runnable() {
+                            @Override public void run() {
+                                if (web != null && stage == STAGE_JWXT && !isFinishing()) {
+                                    web.evaluateJavascript(
+                                            PortalScripts.buildJwxtSyncJs("PortalBridge", "", needKbFallback), null);
+                                }
+                            }
+                        }, 300);
+                    }
                 }
             }
 
             @Override
             public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
-                Diag.add("portal", "onReceivedError " + errorCode + " " + description + " " + failingUrl);
-                if (examMode && failingUrl != null) {
-                    if (failingUrl.indexOf("webvpn.csuft.edu.cn") >= 0 && !triedDirectCampusFallback) {
-                        triedDirectCampusFallback = true;
-                        Diag.add("portal", "WebVPN 连接异常，尝试校内直连教务 SSO");
-                        hint.setText("正在尝试校内直连教务系统…");
-                        view.loadUrl(PortalScripts.DIRECT_JWXT_SSO);
-                    } else if (failingUrl.indexOf("jwxt.csuft.edu.cn") >= 0) {
-                        hideOverlay();
-                        hint.setText("教务连接未响应，请确认已登录 WebVPN 后点右侧重试");
-                    }
+                Diag.add("portal", "stage=" + stage + " err=" + errorCode + " " + description + " " + failingUrl);
+                if (stage == STAGE_JWXT && failingUrl != null && !triedDirectJwxt
+                        && failingUrl.indexOf("jwxt") >= 0) {
+                    triedDirectJwxt = true;
+                    view.loadUrl(PortalScripts.DIRECT_JWXT_SSO);
                 }
             }
         });
@@ -194,14 +235,14 @@ public class PortalActivity extends Activity {
         overlay = new LinearLayout(this);
         overlay.setOrientation(LinearLayout.VERTICAL);
         overlay.setGravity(Gravity.CENTER);
-        overlay.setBackgroundColor(Color.parseColor("#CC000000"));
+        overlay.setBackgroundColor(Color.parseColor("#D90F1216"));
         overlay.setVisibility(View.GONE);
         ProgressBar pb = new ProgressBar(this);
         overlayText = new TextView(this);
-        overlayText.setText(examMode ? "正在读取教务考试安排…" : "正在同步课程与教学周信息…");
+        overlayText.setText("正在同步全平台数据…");
         overlayText.setTextColor(Color.WHITE);
         overlayText.setTextSize(15);
-        overlayText.setPadding(dp(24), 0, dp(24), 0);
+        overlayText.setPadding(dp(28), 0, dp(28), 0);
         overlayText.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -233,15 +274,261 @@ public class PortalActivity extends Activity {
             }
         });
 
-        String entryUrl;
-        if (examMode) {
-            entryUrl = PortalScripts.WEBVPN_HOME;
-        } else if (unifiedAuthMode) {
-            entryUrl = CheckinAuth.PORTAL_CAS_ENTRY;
-        } else {
-            entryUrl = "https://portal.csuft.edu.cn/main.html#/ScheduleCenter";
+        // 清空旧 WebView Cookie 后再打开登录页，彻底杜绝外层 WebVPN 未过期但内层 CAS 已过期的半死状态，并支持干净切换账号
+        showOverlay("正在准备统一身份认证环境…");
+        CheckinAuth.clearAllWebViewAuthCookies(new Runnable() {
+            @Override
+            public void run() {
+                handler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing() || web == null) return;
+                        hideOverlay();
+                        web.loadUrl(PortalScripts.WEBVPN_AUTH_LOGIN);
+                    }
+                });
+            }
+        });
+    }
+
+    private void onWebvpnAuthenticated() {
+        if (stage != STAGE_WAIT_LOGIN || isFinishing()) return;
+        flushCookiesSafely();
+        Context appCtx = getApplicationContext();
+        CheckinAuth.syncSessionsFromWebView(appCtx);
+        CheckinStore.markUnifiedLoginDone(appCtx);
+        Diag.add("portal", "WebVPN + CAS 统一认证通过，启动三阶段全自动同步");
+        enterStageSimp();
+    }
+
+    /** 阶段 1/3：通过 WebVPN 代理 CAS 免密签发学工平台 tgc 并换取 7 天打卡令牌 */
+    private void enterStageSimp() {
+        if (isFinishing() || web == null) return;
+        stage = STAGE_SIMP;
+        hint.setText("已认证 · 正在激活平安打卡自动续签（1/3）");
+        showOverlay("统一认证成功！\n正在激活平安打卡跨周自动续签（1/3）…");
+        handler.removeCallbacks(stageTimeoutRunnable);
+        handler.postDelayed(stageTimeoutRunnable, 8500);
+        web.loadUrl(PortalScripts.WEBVPN_CAS_SIMP_ENTRY);
+    }
+
+    private boolean interceptSimpTgcIfPresent(WebView view, String url) {
+        if (url == null || stage != STAGE_SIMP) return false;
+        final String platTgc = CheckinAuth.extractTgcParam(url);
+        if (platTgc.isEmpty()) return false;
+
+        Diag.add("portal", "成功截获学工平台 tgc，立即转后台换发 7 天令牌");
+        handler.removeCallbacks(stageTimeoutRunnable);
+        try { view.stopLoading(); } catch (Throwable ignored) {}
+        flushCookiesSafely();
+        final String vpnCookies = CheckinAuth.extractWebvpnCasCookies();
+        final Context appCtx = getApplicationContext();
+
+        checkinBindThread = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    CheckinAuth.bindWithPlatformTgc(appCtx, platTgc, vpnCookies);
+                    checkinBoundOk = true;
+                    MainActivity.notifyCheckinUpdatedFromBg();
+                } catch (Exception e) {
+                    Diag.add("portal", "学工 OAuth 换票异常: " + e.getMessage());
+                }
+            }
+        });
+        checkinBindThread.start();
+
+        handler.post(new Runnable() {
+            @Override
+            public void run() {
+                enterStagePortal();
+            }
+        });
+        return true;
+    }
+
+    /** 阶段 2/3：进入融合门户 ScheduleCenter 抓取课表、作息节次与教学周 */
+    private void enterStagePortal() {
+        if (isFinishing() || web == null || stage >= STAGE_PORTAL) return;
+        stage = STAGE_PORTAL;
+        portalTokenPolls = 0;
+        portalGrabFired = false;
+        portalHasCourses = false;
+        hint.setText("正在同步课程表与教学周（2/3）");
+        showOverlay("正在同步课程表与教学周信息（2/3）…");
+        handler.removeCallbacks(stageTimeoutRunnable);
+        handler.postDelayed(stageTimeoutRunnable, 18000);
+        web.loadUrl(PortalScripts.WEBVPN_PORTAL_SCHEDULE);
+    }
+
+    private final Runnable portalTokenPollRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (stage != STAGE_PORTAL || portalGrabFired || web == null || isFinishing()) return;
+            web.evaluateJavascript(
+                PortalScripts.CHECK_PORTAL_TOKEN_JS,
+                new ValueCallback<String>() {
+                    @Override
+                    public void onReceiveValue(String v) {
+                        if (stage != STAGE_PORTAL || portalGrabFired || web == null || isFinishing()) return;
+                        if (v != null && v.indexOf("REFRESH") >= 0) {
+                            Diag.add("portal", "门户旧 JWT 已到期，正在通过 CAS 会话免密刷新 token");
+                            portalTokenPolls = 0;
+                            handler.postDelayed(portalTokenPollRunnable, 600);
+                        } else if (v != null && v.indexOf("1") >= 0) {
+                            portalGrabFired = true;
+                            Diag.add("portal", "门户 token 就绪，开始分块拉取学期课表数据");
+                            web.evaluateJavascript(PortalScripts.buildGrabJs("PortalBridge"), null);
+                        } else if (++portalTokenPolls < 28) {
+                            handler.postDelayed(portalTokenPollRunnable, 400);
+                        } else {
+                            Diag.add("portal", "门户 token 等待超时，切入教务兜底阶段");
+                            enterStageJwxt();
+                        }
+                    }
+                });
         }
-        web.loadUrl(entryUrl);
+    };
+
+    private void startPortalTokenPoll() {
+        if (stage != STAGE_PORTAL || portalGrabFired) return;
+        handler.removeCallbacks(portalTokenPollRunnable);
+        handler.postDelayed(portalTokenPollRunnable, 350);
+    }
+
+    /** 阶段 3/3：单点登录强智教务系统，一次性拉取考试信息与原生 20 周一手课表兜底 */
+    private void enterStageJwxt() {
+        if (isFinishing() || web == null || stage >= STAGE_JWXT) return;
+        stage = STAGE_JWXT;
+        jwxtGrabFired = false;
+        triedDirectJwxt = false;
+        handler.removeCallbacks(portalTokenPollRunnable);
+        hint.setText("正在同步教务考试信息（3/3）");
+        showOverlay("正在进入教务系统同步考试安排（3/3）…");
+        handler.removeCallbacks(stageTimeoutRunnable);
+        handler.postDelayed(stageTimeoutRunnable, 22000);
+        web.loadUrl(PortalScripts.WEBVPN_JWXT_SSO);
+    }
+
+    private final Runnable stageTimeoutRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (isFinishing() || stage == STAGE_DONE) return;
+            if (stage == STAGE_SIMP) {
+                Diag.add("portal", "阶段1(学工tgc跳转)超时，启动后台会话兜底绑定并进入阶段2");
+                startFallbackSessionBindIfNeeded();
+                enterStagePortal();
+            } else if (stage == STAGE_PORTAL) {
+                Diag.add("portal", "阶段2(融合门户)超时，自动切入阶段3教务一手课表兜底");
+                enterStageJwxt();
+            } else if (stage == STAGE_JWXT) {
+                Diag.add("portal", "阶段3(强智教务)超时，结束并汇总已拿到的同步结果");
+                completeUnifiedPipeline();
+            }
+        }
+    };
+
+    private void startFallbackSessionBindIfNeeded() {
+        if (checkinBindThread != null) return;
+        final Context appCtx = getApplicationContext();
+        checkinBindThread = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    CheckinAuth.loginWithAvailableSession(appCtx);
+                    checkinBoundOk = true;
+                    MainActivity.notifyCheckinUpdatedFromBg();
+                } catch (Exception e) {
+                    Diag.add("portal", "后台会话兜底绑定学工未完成: " + e.getMessage());
+                }
+            }
+        });
+        checkinBindThread.start();
+    }
+
+    private void completeUnifiedPipeline() {
+        if (stage == STAGE_DONE || isFinishing()) return;
+        stage = STAGE_DONE;
+        handler.removeCallbacks(stageTimeoutRunnable);
+        handler.removeCallbacks(portalTokenPollRunnable);
+        flushCookiesSafely();
+        CheckinAuth.syncSessionsFromWebView(getApplicationContext());
+        showOverlay("正在汇总并写入同步结果…");
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                if (checkinBindThread != null) {
+                    try { checkinBindThread.join(4500); } catch (InterruptedException ignored) {}
+                }
+                handler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing()) return;
+                        Intent data = new Intent();
+                        data.putExtra("unifiedLogin", true);
+                        data.putExtra("checkinBound", checkinBoundOk || CheckinStore.isLoggedIn(PortalActivity.this));
+                        if (portalPayloadPath != null) {
+                            data.putExtra("payloadPath", portalPayloadPath);
+                        }
+                        if (examPayloadPath != null) {
+                            data.putExtra("examPayloadPath", examPayloadPath);
+                        }
+                        setResult(RESULT_OK, data);
+                        finish();
+                    }
+                });
+            }
+        }).start();
+    }
+
+    public class ResultBridge {
+        @JavascriptInterface
+        public void donePortal(final String payload) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (isFinishing() || stage != STAGE_PORTAL) return;
+                    Diag.add("portal", "donePortal len=" + (payload == null ? 0 : payload.length()));
+                    flushCookiesSafely();
+                    if (payload != null && payload.length() > 10 && payload.indexOf("\"needLogin\":true") < 0) {
+                        portalPayloadPath = writeCacheFile("portal-payload.json", payload);
+                        portalHasCourses = payload.indexOf("\"courseDateCount\":0") < 0
+                                && payload.indexOf("startDateStr") >= 0;
+                    }
+                    enterStageJwxt();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void doneJwxt(final String payload) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (isFinishing() || stage != STAGE_JWXT) return;
+                    Diag.add("portal", "doneJwxt len=" + (payload == null ? 0 : payload.length()));
+                    flushCookiesSafely();
+                    if (payload != null && payload.length() > 10 && payload.indexOf("\"needLogin\":true") < 0) {
+                        examPayloadPath = writeCacheFile("exam-payload.json", payload);
+                    }
+                    completeUnifiedPipeline();
+                }
+            });
+        }
+    }
+
+    private String writeCacheFile(String name, String content) {
+        try {
+            File f = new File(getCacheDir(), name);
+            FileOutputStream fos = new FileOutputStream(f, false);
+            fos.write(content.getBytes("UTF-8"));
+            fos.close();
+            return f.getAbsolutePath();
+        } catch (Throwable t) {
+            Diag.addErr("portal", "writeCacheFile " + name, t);
+            return null;
+        }
     }
 
     private void flushCookiesSafely() {
@@ -251,165 +538,6 @@ public class PortalActivity extends Activity {
         } catch (Throwable ignored) {}
     }
 
-    /** 考试抓取模式下的页面路由状态机：WebVPN 登录 → 教务 SSO 单点登录 → 自动读取考试 JSON */
-    private void onExamPageFinished(WebView view, String url) {
-        if (url == null || isFinishing()) return;
-        trySilentBindCheckinInBackground();
-
-        if (url.indexOf("webvpn.csuft.edu.cn/site-nav") >= 0) {
-            if (!examSsoJumped) {
-                examSsoJumped = true;
-                hint.setText("已登录 WebVPN，正在单点登录教务系统…");
-                showOverlay("已通过 WebVPN 认证，正在进入教务系统抓取考试…");
-                view.loadUrl(PortalScripts.WEBVPN_JWXT_SSO);
-            }
-            return;
-        }
-
-        if (url.indexOf("/jsxsd/framework/xsMain") >= 0 || url.indexOf("/jsxsd/xsks/") >= 0) {
-            if (!examGrabbing) {
-                grabExams(true);
-            }
-            return;
-        }
-
-        if (url.indexOf("/cas/login") >= 0
-                || url.indexOf("/auth/login") >= 0
-                || url.indexOf("/jsxsd/xk/Login") >= 0
-                || url.endsWith("/jsxsd/")
-                || url.endsWith("/jsxsd")) {
-            examGrabbing = false;
-            hideOverlay();
-            hint.setText("请完成统一身份认证登录，成功后自动读取考试信息");
-        }
-    }
-
-    private void handleManualExamClick() {
-        if (web == null) return;
-        String cur = web.getUrl();
-        if (cur != null && cur.indexOf("/jsxsd/") >= 0
-                && cur.indexOf("/cas/login") < 0
-                && cur.indexOf("/auth/login") < 0) {
-            grabExams(false);
-        } else if (cur != null && cur.indexOf("webvpn.csuft.edu.cn/site-nav") >= 0) {
-            examSsoJumped = true;
-            showOverlay("正在进入教务系统抓取考试…");
-            web.loadUrl(PortalScripts.WEBVPN_JWXT_SSO);
-        } else {
-            Toast.makeText(this, "请先在页面中完成登录，进入教务后将自动抓取考试信息", Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private void grabExams(boolean auto) {
-        if (web == null) return;
-        examGrabbing = true;
-        autoMode = auto;
-        Diag.add("portal", "grabExams 开始 auto=" + auto + " term=" + examTerm);
-        hint.setText("正在读取教务考试安排…");
-        showOverlay("已进入教务系统，正在拉取考试时间与考场信息…");
-        web.evaluateJavascript(PortalScripts.buildExamGrabJs("PortalBridge", examTerm), null);
-    }
-
-    /** 课表导入模式下：顺带把刚登录的 CAS TGC 在后台静默绑定到平安打卡（不阻塞课表导入） */
-    private void trySilentBindCheckinInBackground() {
-        if (checkinBindStarted) return;
-        final String tgc = CheckinAuth.extractWebViewCasTgc();
-        if (tgc.isEmpty()) return;
-        checkinBindStarted = true;
-        final Context appCtx = getApplicationContext();
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    CheckinAuth.loginWithCasTgc(appCtx, tgc, "统一身份认证（与课表互通）");
-                    checkinBoundOk = true;
-                    MainActivity.notifyCheckinUpdatedFromBg();
-                } catch (Exception e) {
-                    Diag.add("portal", "顺带绑定平安打卡未完成: " + e.getMessage());
-                }
-            }
-        }).start();
-    }
-
-    /** 统一认证专场模式（仅绑定登录态 + 刷新门户会话，不重抓课表） */
-    private void tryBindCheckinFromPage(final boolean manualClick) {
-        if (checkinBindStarted && !manualClick) return;
-        final String tgc = CheckinAuth.extractWebViewCasTgc();
-        if (tgc.isEmpty()) {
-            if (manualClick) {
-                Toast.makeText(this, "请先在页面中完成统一身份认证登录", Toast.LENGTH_SHORT).show();
-            }
-            return;
-        }
-        checkinBindStarted = true;
-        showOverlay("已通过统一身份认证，正在开通平安打卡自动续期…\n（遇学校网关抖动会自动重试，请稍候）");
-        final Context appCtx = getApplicationContext();
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                String err = null;
-                try {
-                    CheckinAuth.loginWithCasTgc(appCtx, tgc, "统一身份认证（与课表互通）");
-                } catch (Exception e) {
-                    err = e.getMessage();
-                }
-                final String fErr = err;
-                try { Thread.sleep(800); } catch (InterruptedException ignored) {}
-                handler.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        if (isFinishing()) return;
-                        if (fErr == null) {
-                            checkinBoundOk = true;
-                            Intent data = new Intent();
-                            data.putExtra("checkinBound", true);
-                            setResult(RESULT_OK, data);
-                            finish();
-                        } else {
-                            checkinBindStarted = false;
-                            hideOverlay();
-                            hint.setText("换票未完成，可点右侧重试");
-                            Toast.makeText(PortalActivity.this, fErr, Toast.LENGTH_LONG).show();
-                        }
-                    }
-                });
-            }
-        }).start();
-    }
-
-    private final Runnable watchRunnable = new Runnable() {
-        @Override public void run() {
-            if (autoTried || examMode || web == null || isFinishing()) return;
-            web.evaluateJavascript(
-                "(function(){try{var t=localStorage.getItem('token')||'';return t.length>20?'1':'0'}catch(e){return '0'}})()",
-                new ValueCallback<String>() {
-                    @Override public void onReceiveValue(String v) {
-                        if (v != null && v.indexOf("1") >= 0) {
-                            autoTried = true;
-                            autoMode = true;
-                            Diag.add("portal", "检测到登录态，自动导入");
-                            trySilentBindCheckinInBackground();
-                            showOverlay("正在同步课程与教学周信息…");
-                            handler.postDelayed(new Runnable() {
-                                @Override public void run() { grab(); }
-                            }, 500);
-                        } else if (++pollTries < 120) {
-                            handler.postDelayed(watchRunnable, 1000);
-                        } else {
-                            Diag.add("portal", "等待登录超时");
-                            hint.setText("没检测到登录，可点右侧手动导入");
-                        }
-                    }
-                });
-        }
-    };
-
-    private void startLoginWatch() {
-        if (autoTried || examMode || pollTries >= 120) return;
-        handler.removeCallbacks(watchRunnable);
-        handler.postDelayed(watchRunnable, 800);
-    }
-
     private void showOverlay(String msg) {
         if (overlay != null) overlay.setVisibility(View.VISIBLE);
         if (overlayText != null && msg != null) overlayText.setText(msg);
@@ -417,90 +545,6 @@ public class PortalActivity extends Activity {
 
     private void hideOverlay() {
         if (overlay != null) overlay.setVisibility(View.GONE);
-    }
-
-    private void grab() {
-        Diag.add("portal", "grab 开始 auto=" + autoMode);
-        hint.setText("正在读取…");
-        web.evaluateJavascript(PortalScripts.buildGrabJs("PortalBridge"), null);
-    }
-
-    public class ResultBridge {
-        @JavascriptInterface
-        public void done(final String payload) {
-            runOnUiThread(new Runnable() {
-                @Override public void run() {
-                    Diag.add("portal", "done exam=" + examMode + " payload=" + (payload == null ? "null" : payload.length() + "B"));
-                    flushCookiesSafely();
-                    if (payload == null || payload.length() < 10) {
-                        examGrabbing = false;
-                        hideOverlay();
-                        hint.setText("没拿到数据，可重试");
-                        Toast.makeText(PortalActivity.this, "没拿到数据，请确认已登录", Toast.LENGTH_SHORT).show();
-                        autoMode = false;
-                        return;
-                    }
-                    if (examMode) {
-                        if (payload.indexOf("\"needLogin\":true") >= 0) {
-                            examGrabbing = false;
-                            hideOverlay();
-                            hint.setText("教务会话未登录或已过期，请在页面完成登录");
-                            if (!autoMode) {
-                                Toast.makeText(PortalActivity.this, "请先在页面中完成教务登录", Toast.LENGTH_SHORT).show();
-                            }
-                            autoMode = false;
-                            return;
-                        }
-                        try {
-                            java.io.File f = new java.io.File(getCacheDir(), "exam-payload.json");
-                            java.io.FileOutputStream fos = new java.io.FileOutputStream(f, false);
-                            fos.write(payload.getBytes("UTF-8"));
-                            fos.close();
-                            Intent data = new Intent();
-                            data.putExtra("examPayloadPath", f.getAbsolutePath());
-                            data.putExtra("checkinBound", checkinBoundOk);
-                            setResult(RESULT_OK, data);
-                            finish();
-                        } catch (Throwable t) {
-                            examGrabbing = false;
-                            Diag.addErr("portal", "写 exam payload 文件失败", t);
-                            hideOverlay();
-                            Toast.makeText(PortalActivity.this, "写入失败: " + t, Toast.LENGTH_LONG).show();
-                        }
-                        return;
-                    }
-
-                    if (autoMode && payload.indexOf("\"needLogin\":true") >= 0) {
-                        hideOverlay();
-                        hint.setText("登录已过期，请重新登录");
-                        autoMode = false;
-                        autoTried = false;
-                        pollTries = 0;
-                        if (web != null) {
-                            web.evaluateJavascript("try{localStorage.removeItem('token');location.reload();}catch(e){}", null);
-                        }
-                        return;
-                    }
-                    trySilentBindCheckinInBackground();
-                    try {
-                        java.io.File f = new java.io.File(getCacheDir(), "portal-payload.json");
-                        java.io.FileOutputStream fos = new java.io.FileOutputStream(f, false);
-                        fos.write(payload.getBytes("UTF-8"));
-                        fos.close();
-                        Intent data = new Intent();
-                        data.putExtra("payloadPath", f.getAbsolutePath());
-                        data.putExtra("checkinBound", checkinBoundOk);
-                        setResult(RESULT_OK, data);
-                        finish();
-                    } catch (Throwable t) {
-                        Diag.addErr("portal", "写 payload 文件失败", t);
-                        hideOverlay();
-                        hint.setText("写入失败");
-                        Toast.makeText(PortalActivity.this, "写入失败: " + t, Toast.LENGTH_LONG).show();
-                    }
-                }
-            });
-        }
     }
 
     @Override

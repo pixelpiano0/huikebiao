@@ -297,11 +297,335 @@ public class TodayWidget extends AppWidgetProvider {
     static class BlockItem {
         String name = "";
         String room = "";
-        int day, start, span, hue;
+        String exactStart = "";
+        String exactEnd = "";
+        boolean hideEndLabel = false;
+        int day, start, span, endPeriod, hue;
         boolean custom;
+        boolean isExam;
+        boolean isAgenda;
         boolean done;
-        int mergedCount = 1;
-        boolean isTop = true;
+        float yTop;
+        float yBot;
+        float textYTop;
+        float textYBot;
+        boolean hidden = false;
+        int badgeExtra = 0;
+        boolean splitSub = false;
+    }
+
+    static class YSlice {
+        float a, b;
+        List<BlockItem> active = new ArrayList<BlockItem>();
+        BlockItem claimedBy = null;
+        YSlice(float a, float b) { this.a = a; this.b = b; }
+        float h() { return b - a; }
+    }
+
+    private static int blockPriority(BlockItem b) {
+        if (b == null) return 0;
+        if (b.isExam) return 40;
+        if (b.custom && !b.isAgenda) return 30;
+        if (b.isAgenda) return 20;
+        return 10;
+    }
+
+    private static List<YSlice> buildWidgetDaySlices(List<BlockItem> cluster) {
+        List<Float> raw = new ArrayList<Float>(cluster.size() * 2);
+        for (BlockItem c : cluster) {
+            raw.add(c.yTop);
+            raw.add(c.yBot);
+        }
+        Collections.sort(raw);
+        List<YSlice> out = new ArrayList<YSlice>();
+        if (raw.isEmpty()) return out;
+        List<Float> pts = new ArrayList<Float>();
+        pts.add(raw.get(0));
+        for (int i = 1; i < raw.size(); i++) {
+            float v = raw.get(i);
+            if (v - pts.get(pts.size() - 1) >= 1.2f) {
+                pts.add(v);
+            }
+        }
+        float maxB = raw.get(raw.size() - 1);
+        if (maxB > pts.get(pts.size() - 1)) {
+            pts.set(pts.size() - 1, maxB);
+        }
+        for (int i = 0; i < pts.size() - 1; i++) {
+            float a = pts.get(i), b = pts.get(i + 1);
+            if (b - a < 0.8f) continue;
+            YSlice sl = new YSlice(a, b);
+            float mid = (a + b) * 0.5f;
+            for (BlockItem c : cluster) {
+                if (c.yTop <= mid + 0.5f && mid - 0.5f <= c.yBot) {
+                    sl.active.add(c);
+                }
+            }
+            out.add(sl);
+        }
+        return out;
+    }
+
+    /**
+     * 与应用主课表完全同构的连续纵轴像素区间 [yTop .. yBot] 文字净空分配算法：
+     * 底层色块铺满真实时间比例 [yTop .. yBot] 自然叠色混色；
+     * 顶层文字严格退守各自独占净空带 [textYTop .. textYBot]，同时支持整节课程、跨节考试与分钟级日程零叠字。
+     */
+    private static void allocateWidgetClusterZones(List<BlockItem> cluster, float minTextH) {
+        if (cluster == null || cluster.isEmpty()) return;
+        if (cluster.size() == 1) {
+            BlockItem only = cluster.get(0);
+            only.textYTop = only.yTop;
+            only.textYBot = only.yBot;
+            only.hidden = false;
+            only.badgeExtra = 0;
+            only.splitSub = false;
+            return;
+        }
+
+        for (BlockItem c : cluster) {
+            c.hidden = false;
+            c.badgeExtra = 0;
+            c.splitSub = false;
+        }
+
+        List<YSlice> slices = buildWidgetDaySlices(cluster);
+        if (slices.isEmpty()) return;
+        List<BlockItem> unplaced = new ArrayList<BlockItem>();
+
+        for (BlockItem c : cluster) {
+            List<int[]> runs = new ArrayList<int[]>();
+            int rs = -1;
+            for (int i = 0; i < slices.size(); i++) {
+                YSlice sl = slices.get(i);
+                boolean mine = (sl.active.size() == 1 && sl.active.get(0) == c);
+                if (mine) {
+                    if (rs < 0) rs = i;
+                } else if (rs >= 0) {
+                    runs.add(new int[]{rs, i - 1});
+                    rs = -1;
+                }
+            }
+            if (rs >= 0) runs.add(new int[]{rs, slices.size() - 1});
+
+            int[] best = null;
+            float bestH = -1f;
+            for (int[] r : runs) {
+                float rh = slices.get(r[1]).b - slices.get(r[0]).a;
+                if (rh >= minTextH && rh > bestH) {
+                    bestH = rh;
+                    best = r;
+                }
+            }
+            if (best != null) {
+                c.textYTop = slices.get(best[0]).a;
+                c.textYBot = slices.get(best[1]).b;
+                for (int i = best[0]; i <= best[1]; i++) slices.get(i).claimedBy = c;
+            } else {
+                unplaced.add(c);
+            }
+        }
+
+        if (unplaced.isEmpty()) return;
+
+        Collections.sort(unplaced, new Comparator<BlockItem>() {
+            @Override public int compare(BlockItem a, BlockItem b) {
+                if (Math.abs(a.yTop - b.yTop) > 1f) return a.yTop < b.yTop ? -1 : 1;
+                return (a.yBot - a.yTop) < (b.yBot - b.yTop) ? -1 : 1;
+            }
+        });
+        List<List<BlockItem>> groups = new ArrayList<List<BlockItem>>();
+        for (BlockItem c : unplaced) {
+            List<BlockItem> hit = null;
+            for (List<BlockItem> g : groups) {
+                BlockItem g0 = g.get(0);
+                if (Math.abs(g0.yTop - c.yTop) <= 3f && Math.abs(g0.yBot - c.yBot) <= 3f) {
+                    hit = g;
+                    break;
+                }
+            }
+            if (hit != null) hit.add(c);
+            else {
+                List<BlockItem> ng = new ArrayList<BlockItem>();
+                ng.add(c);
+                groups.add(ng);
+            }
+        }
+        Collections.sort(groups, new Comparator<List<BlockItem>>() {
+            @Override public int compare(List<BlockItem> ga, List<BlockItem> gb) {
+                float sa = ga.get(0).yBot - ga.get(0).yTop;
+                float sb = gb.get(0).yBot - gb.get(0).yTop;
+                if (Math.abs(sa - sb) > 1f) return sa < sb ? -1 : 1;
+                return ga.get(0).yTop < gb.get(0).yTop ? -1 : 1;
+            }
+        });
+
+        for (List<BlockItem> grp : groups) {
+            Collections.sort(grp, new Comparator<BlockItem>() {
+                @Override public int compare(BlockItem a, BlockItem b) {
+                    return blockPriority(b) - blockPriority(a);
+                }
+            });
+            float gTop = Float.MAX_VALUE, gBot = -Float.MAX_VALUE;
+            for (BlockItem x : grp) {
+                if (x.yTop < gTop) gTop = x.yTop;
+                if (x.yBot > gBot) gBot = x.yBot;
+            }
+
+            List<float[]> freeRuns = findFreeWidgetYRuns(slices, gTop, gBot, minTextH * 0.78f);
+            if (freeRuns.isEmpty()) {
+                for (int i = 0; i < slices.size(); i++) {
+                    YSlice sl = slices.get(i);
+                    if (sl.b <= gTop + 1f || sl.a >= gBot - 1f) continue;
+                    BlockItem host = sl.claimedBy;
+                    if (host != null && (host.textYBot - host.textYTop) >= minTextH * 1.95f) {
+                        float hTop = host.textYTop, hBot = host.textYBot;
+                        float need = Math.min(gBot - gTop, Math.max(minTextH, (hBot - hTop) * 0.45f));
+                        if (Math.abs(gTop - hTop) <= Math.abs(hBot - gBot)) {
+                            float cut = Math.min(hBot - minTextH, Math.max(hTop + minTextH * 0.85f, hTop + need));
+                            host.textYTop = cut;
+                            for (YSlice s2 : slices) {
+                                if (s2.claimedBy == host && s2.b <= cut + 0.5f) s2.claimedBy = null;
+                            }
+                        } else {
+                            float cut = Math.max(hTop + minTextH, Math.min(hBot - minTextH * 0.85f, hBot - need));
+                            host.textYBot = cut;
+                            for (YSlice s2 : slices) {
+                                if (s2.claimedBy == host && s2.a >= cut - 0.5f) s2.claimedBy = null;
+                            }
+                        }
+                        freeRuns = findFreeWidgetYRuns(slices, gTop, gBot, minTextH * 0.78f);
+                        if (!freeRuns.isEmpty()) break;
+                    }
+                }
+            }
+
+            if (freeRuns.isEmpty()) {
+                BlockItem host = null;
+                for (YSlice sl : slices) {
+                    if (sl.b > gTop + 1f && sl.a < gBot - 1f && sl.claimedBy != null) {
+                        if (host == null || blockPriority(sl.claimedBy) >= blockPriority(host)) {
+                            host = sl.claimedBy;
+                        }
+                    }
+                }
+                if (host != null) {
+                    BlockItem topItem = grp.get(0);
+                    if ((host.textYBot - host.textYTop) < minTextH * 1.85f
+                            && host.textYTop >= gTop - 2.5f && host.textYBot <= gBot + 2.5f
+                            && blockPriority(topItem) > blockPriority(host)) {
+                        topItem.textYTop = host.textYTop;
+                        topItem.textYBot = host.textYBot;
+                        topItem.badgeExtra = host.badgeExtra + grp.size();
+                        for (YSlice s2 : slices) {
+                            if (s2.claimedBy == host) s2.claimedBy = topItem;
+                        }
+                        host.hidden = true;
+                        host.badgeExtra = 0;
+                        for (int i = 1; i < grp.size(); i++) grp.get(i).hidden = true;
+                    } else {
+                        for (BlockItem item : grp) item.hidden = true;
+                        host.badgeExtra += grp.size();
+                    }
+                } else {
+                    grp.get(0).textYTop = gTop;
+                    grp.get(0).textYBot = gBot;
+                    grp.get(0).badgeExtra = grp.size() - 1;
+                    for (int i = 1; i < grp.size(); i++) grp.get(i).hidden = true;
+                }
+                continue;
+            }
+
+            int totalCap = 0;
+            for (float[] r : freeRuns) {
+                totalCap += Math.max(1, (int) Math.floor((r[1] - r[0]) / (minTextH * 0.88f)));
+            }
+            int k = Math.min(grp.size(), Math.max(1, totalCap));
+            List<float[]> boxes = new ArrayList<float[]>(freeRuns);
+            while (boxes.size() < k) {
+                int bestIdx = 0;
+                float bestH = 0f;
+                for (int idx = 0; idx < boxes.size(); idx++) {
+                    float bh = boxes.get(idx)[1] - boxes.get(idx)[0];
+                    if (bh > bestH) { bestH = bh; bestIdx = idx; }
+                }
+                if (bestH < minTextH * 1.7f) break;
+                float[] target = boxes.remove(bestIdx);
+                float mid = (target[0] + target[1]) * 0.5f;
+                boxes.add(bestIdx, new float[]{mid, target[1]});
+                boxes.add(bestIdx, new float[]{target[0], mid});
+            }
+            if (boxes.size() > k) {
+                Collections.sort(boxes, new Comparator<float[]>() {
+                    @Override public int compare(float[] a, float[] b) {
+                        float ha = a[1] - a[0], hb = b[1] - b[0];
+                        return Math.abs(ha - hb) > 0.5f ? (hb > ha ? 1 : -1) : (a[0] < b[0] ? -1 : 1);
+                    }
+                });
+                boxes = new ArrayList<float[]>(boxes.subList(0, k));
+            }
+            Collections.sort(boxes, new Comparator<float[]>() {
+                @Override public int compare(float[] a, float[] b) {
+                    return a[0] < b[0] ? -1 : (a[0] > b[0] ? 1 : 0);
+                }
+            });
+
+            int usedK = Math.min(k, boxes.size());
+            for (int i = 0; i < usedK; i++) {
+                BlockItem item = grp.get(i);
+                float[] bx = boxes.get(i);
+                item.textYTop = bx[0];
+                item.textYBot = bx[1];
+                if (usedK > 1 && i > 0 && Math.abs(bx[0] - boxes.get(i - 1)[1]) <= 2.5f) {
+                    item.splitSub = true;
+                }
+                for (YSlice s2 : slices) {
+                    float sm = (s2.a + s2.b) * 0.5f;
+                    if (sm >= bx[0] && sm <= bx[1]) s2.claimedBy = item;
+                }
+            }
+            if (grp.size() > usedK) {
+                for (int i = usedK; i < grp.size(); i++) grp.get(i).hidden = true;
+                grp.get(usedK - 1).badgeExtra += (grp.size() - usedK);
+            }
+        }
+    }
+
+    private static List<float[]> findFreeWidgetYRuns(List<YSlice> slices, float gTop, float gBot, float minH) {
+        List<float[]> fr = new ArrayList<float[]>();
+        int rs = -1;
+        for (int i = 0; i < slices.size(); i++) {
+            YSlice sl = slices.get(i);
+            boolean inRange = sl.b > gTop + 1f && sl.a < gBot - 1f;
+            if (inRange && sl.claimedBy == null) {
+                if (rs < 0) rs = i;
+            } else if (rs >= 0) {
+                float a = Math.max(gTop, slices.get(rs).a);
+                float b = Math.min(gBot, slices.get(i - 1).b);
+                if (b - a >= minH) fr.add(new float[]{a, b});
+                rs = -1;
+            }
+        }
+        if (rs >= 0) {
+            float a = Math.max(gTop, slices.get(rs).a);
+            float b = Math.min(gBot, slices.get(slices.size() - 1).b);
+            if (b - a >= minH) fr.add(new float[]{a, b});
+        }
+        return fr;
+    }
+
+    private static float widgetTimeToY(int min, int[] anchorMin, float[] anchorY, int count, float minTop) {
+        if (count <= 0) return minTop;
+        if (min <= anchorMin[0]) return minTop;
+        if (min >= anchorMin[count - 1]) return anchorY[count - 1];
+        for (int i = 0; i < count - 1; i++) {
+            int m0 = anchorMin[i], m1 = anchorMin[i + 1];
+            if (min >= m0 && min <= m1) {
+                if (m1 <= m0) return anchorY[i];
+                return anchorY[i] + ((min - m0) / (float) (m1 - m0)) * (anchorY[i + 1] - anchorY[i]);
+            }
+        }
+        return anchorY[count - 1];
     }
 
     private static float clamp(float v, float lo, float hi) {
@@ -340,8 +664,8 @@ public class TodayWidget extends AppWidgetProvider {
         JSONArray events = root.optJSONArray("events");
         JSONArray exams = root.optJSONArray("exams");
         JSONObject prefs = root.optJSONObject("prefs");
-        boolean agendaInGrid = prefs == null || prefs.optBoolean("agendaInGrid", true);
-        boolean examInGrid = prefs == null || prefs.optBoolean("examInGrid", true);
+        boolean agendaInGrid = true;
+        boolean examInGrid = true;
 
         Date now = new Date();
         int todayDow = isoDow(now);
@@ -409,54 +733,18 @@ public class TodayWidget extends AppWidgetProvider {
         }
 
         int lastPeriod = 10;
+        int lastPeriodEndMin = 22 * 60 + 30;
         if (periods.length() > 0 && periods.optJSONObject(periods.length() - 1) != null) {
-            lastPeriod = periods.optJSONObject(periods.length() - 1).optInt("n", 10);
+            JSONObject lp = periods.optJSONObject(periods.length() - 1);
+            lastPeriod = lp.optInt("n", 10);
+            int lpe = mins(lp.optString("e", ""));
+            if (lpe > 0) lastPeriodEndMin = lpe;
         }
         lastPeriod = Math.max(4, Math.min(12, lastPeriod));
 
-        float gapWeight = isCompactH ? 0.20f : 0.28f;
-        float drawnUnit = 0f;
-        for (Row r : rows) {
-            if (!r.gapRow && r.n > lastPeriod) break;
-            drawnUnit += r.gapRow ? gapWeight : 1f;
-        }
-        if (drawnUnit <= 0f) drawnUnit = 10f;
-
-        float availH = Math.max(40f, H - padB - gridTop);
-        float rowH = availH / drawnUnit;
-
-        float y = gridTop;
-        Map<Integer, float[]> pos = new LinkedHashMap<Integer, float[]>();
-        for (Row r : rows) {
-            if (!r.gapRow && r.n > lastPeriod) break;
-            float h = r.gapRow ? rowH * gapWeight : rowH;
-            if (!r.gapRow) {
-                pos.put(r.n, new float[]{y, h});
-            } else {
-                p.setColor(colLine);
-                p.setStrokeWidth(Math.max(1f, 0.65f * dp));
-                cv.drawLine(padL, y + h / 2f, gridR, y + h / 2f, p);
-                if (!isCompactH) {
-                    p.setColor(colMuted);
-                    p.setTextSize(4.9f * u);
-                    drawCenter(cv, r.label, (gridL + gridR) / 2f, y + h / 2f, p);
-                }
-            }
-            y += h;
-        }
-
-        // 时间列（左对齐绘制，字体紧凑清晰）
-        for (Row r : rows) {
-            if (r.gapRow) continue;
-            float[] pr = pos.get(r.n);
-            if (pr == null) continue;
-            p.setColor(colMuted);
-            p.setTextSize(4.8f * u);
-            cv.drawText(r.start, padL, pr[0] + Math.min(pr[1] * 0.58f, 5.6f * u), p);
-        }
-
-        // ---- 收集本周课程与自建任务（+ 可选联动日程） ----
-        List<BlockItem> items = new ArrayList<BlockItem>();
+        // ---- 先收集本周课程、自建任务、考试与日程（以便统计是否存在晚于末节的日程如 22:40） ----
+        List<BlockItem> rawItems = new ArrayList<BlockItem>();
+        int maxLateEndMin = 0;
         for (int i = 0; i < courses.length(); i++) {
             JSONObject o = courses.optJSONObject(i);
             if (o == null) continue;
@@ -475,13 +763,21 @@ public class TodayWidget extends AppWidgetProvider {
             BlockItem bi = new BlockItem();
             bi.name = o.optString("name", "");
             bi.room = o.optString("room", "");
+            bi.exactStart = o.optString("exactStart", "");
+            bi.exactEnd = o.optString("exactEnd", "");
+            if (bi.exactEnd.indexOf(':') > 0) {
+                int em = mins(bi.exactEnd);
+                if (em > maxLateEndMin) maxLateEndMin = em;
+            }
             bi.day = day;
-            bi.start = o.optInt("start", 1);
+            bi.start = Math.max(1, Math.min(lastPeriod, o.optInt("start", 1)));
             bi.span = Math.max(1, o.optInt("span", 1));
+            bi.endPeriod = Math.min(lastPeriod, bi.start + bi.span - 1);
             bi.custom = o.optBoolean("custom", false);
+            bi.isExam = o.optString("examTaskId", "").length() > 0;
             bi.hue = o.has("hue") ? o.optInt("hue", 220) : nameHue(bi.name);
             bi.done = bi.custom && hasString(o.optJSONArray("doneDates"), dayDate);
-            items.add(bi);
+            rawItems.add(bi);
         }
 
         if (agendaInGrid && events != null && periods.length() > 0) {
@@ -503,19 +799,26 @@ public class TodayWidget extends AppWidgetProvider {
                     if (!match) continue;
                     int sMin = mins(st);
                     String et = ev.optString("end", "");
-                    int eMin = (et.indexOf(':') > 0 && mins(et) > sMin) ? mins(et) : (sMin + 45);
+                    boolean hasValidEnd = (et.indexOf(':') > 0 && mins(et) > sMin);
+                    int eMin = hasValidEnd ? mins(et) : (sMin + 45);
+                    if (eMin > maxLateEndMin) maxLateEndMin = eMin;
                     int sp0 = nearestPeriodStart(periods, sMin);
                     int ep0 = Math.max(sp0, periodEndFor(periods, eMin));
                     BlockItem bi = new BlockItem();
                     bi.name = ev.optString("title", "");
                     bi.room = ev.optString("note", "");
+                    bi.exactStart = st;
+                    bi.exactEnd = hasValidEnd ? et : String.format(Locale.US, "%02d:%02d", (eMin / 60) % 24, eMin % 60);
+                    bi.hideEndLabel = !hasValidEnd;
                     bi.day = dIdx + 1;
-                    bi.start = sp0;
+                    bi.start = Math.max(1, Math.min(lastPeriod, sp0));
                     bi.span = Math.max(1, ep0 - sp0 + 1);
+                    bi.endPeriod = Math.min(lastPeriod, bi.start + bi.span - 1);
                     bi.custom = true;
+                    bi.isAgenda = true;
                     bi.hue = 35;
                     bi.done = hasString(ev.optJSONArray("doneDates"), ds);
-                    items.add(bi);
+                    rawItems.add(bi);
                 }
             }
         }
@@ -539,7 +842,9 @@ public class TodayWidget extends AppWidgetProvider {
                     if (st.length() < 4 || st.indexOf(':') < 0) continue;
                     int sMin = mins(st);
                     String et = ex.optString("end", "");
-                    int eMin = (et.indexOf(':') > 0 && mins(et) > sMin) ? mins(et) : (sMin + 120);
+                    boolean hasValidEnd = (et.indexOf(':') > 0 && mins(et) > sMin);
+                    int eMin = hasValidEnd ? mins(et) : (sMin + 120);
+                    if (eMin > maxLateEndMin) maxLateEndMin = eMin;
                     int sp0 = nearestPeriodStart(periods, sMin);
                     int ep0 = Math.max(sp0, periodEndFor(periods, eMin));
                     String camp = ex.optString("examCampus", "");
@@ -547,40 +852,138 @@ public class TodayWidget extends AppWidgetProvider {
                     BlockItem bi = new BlockItem();
                     bi.name = ex.optString("name", "");
                     bi.room = (camp.length() > 0 && rm.length() > 0) ? (camp + " " + rm) : (camp + rm);
+                    bi.exactStart = st;
+                    bi.exactEnd = hasValidEnd ? et : String.format(Locale.US, "%02d:%02d", (eMin / 60) % 24, eMin % 60);
                     bi.day = dIdx + 1;
-                    bi.start = sp0;
+                    bi.start = Math.max(1, Math.min(lastPeriod, sp0));
                     bi.span = Math.max(1, ep0 - sp0 + 1);
+                    bi.endPeriod = Math.min(lastPeriod, bi.start + bi.span - 1);
                     bi.custom = true;
+                    bi.isExam = true;
                     bi.hue = 4;
                     bi.done = false;
-                    items.add(bi);
+                    rawItems.add(bi);
                 }
             }
         }
 
-        Map<String, List<BlockItem>> sameStartGroups = new LinkedHashMap<String, List<BlockItem>>();
-        for (BlockItem bi : items) {
-            String gk = bi.day + ":" + bi.start;
-            List<BlockItem> grp = sameStartGroups.get(gk);
-            if (grp == null) { grp = new ArrayList<BlockItem>(); sameStartGroups.put(gk, grp); }
-            grp.add(bi);
+        float gapWeight = isCompactH ? 0.20f : 0.28f;
+        float tailUnit = (maxLateEndMin > lastPeriodEndMin)
+                ? clamp((maxLateEndMin - lastPeriodEndMin) / 45f, 0.08f, 0.65f) : 0f;
+        float drawnUnit = tailUnit;
+        for (Row r : rows) {
+            if (!r.gapRow && r.n > lastPeriod) break;
+            drawnUnit += r.gapRow ? gapWeight : 1f;
         }
-        for (List<BlockItem> grp : sameStartGroups.values()) {
-            if (grp.size() <= 1) continue;
-            BlockItem top = grp.get(grp.size() - 1);
-            for (int i = grp.size() - 1; i >= 0; i--) {
-                if (grp.get(i).custom) { top = grp.get(i); break; }
+        if (drawnUnit <= 0f) drawnUnit = 10f;
+
+        float availH = Math.max(40f, H - padB - gridTop);
+        float rowH = availH / drawnUnit;
+
+        float y = gridTop;
+        Map<Integer, float[]> pos = new LinkedHashMap<Integer, float[]>();
+        int[] anchorMin = new int[rows.size() * 2 + 2];
+        float[] anchorY = new float[rows.size() * 2 + 2];
+        int anchorCount = 0;
+
+        for (Row r : rows) {
+            if (!r.gapRow && r.n > lastPeriod) break;
+            float h = r.gapRow ? rowH * gapWeight : rowH;
+            if (!r.gapRow) {
+                pos.put(r.n, new float[]{y, h});
+                anchorMin[anchorCount] = mins(r.start);
+                anchorY[anchorCount] = y;
+                anchorCount++;
+                anchorMin[anchorCount] = mins(r.end);
+                anchorY[anchorCount] = y + h;
+                anchorCount++;
+            } else {
+                p.setColor(colLine);
+                p.setStrokeWidth(Math.max(1f, 0.65f * dp));
+                cv.drawLine(padL, y + h / 2f, gridR, y + h / 2f, p);
+                if (!isCompactH) {
+                    p.setColor(colMuted);
+                    p.setTextSize(4.9f * u);
+                    drawCenter(cv, r.label, (gridL + gridR) / 2f, y + h / 2f, p);
+                }
             }
-            for (BlockItem bi : grp) {
-                bi.mergedCount = grp.size();
-                bi.isTop = (bi == top);
+            y += h;
+        }
+        if (tailUnit > 0f && anchorCount > 0) {
+            anchorMin[anchorCount] = Math.max(maxLateEndMin, anchorMin[anchorCount - 1] + 1);
+            anchorY[anchorCount] = y + rowH * tailUnit;
+            anchorCount++;
+        }
+        float maxGridY = gridTop + availH;
+        float minBlockH = Math.max(4.5f * dp, rowH * 0.42f);
+
+        // 时间列（左对齐绘制，字体紧凑清晰）
+        for (Row r : rows) {
+            if (r.gapRow) continue;
+            float[] pr = pos.get(r.n);
+            if (pr == null) continue;
+            p.setColor(colMuted);
+            p.setTextSize(4.8f * u);
+            cv.drawText(r.start, padL, pr[0] + Math.min(pr[1] * 0.58f, 5.6f * u), p);
+        }
+
+        // 计算所有项的精确纵轴像素区间 [yTop .. yBot]
+        List<BlockItem> items = new ArrayList<BlockItem>(rawItems.size());
+        for (BlockItem bi : rawItems) {
+            if (bi.exactStart != null && bi.exactStart.indexOf(':') > 0) {
+                int sM = mins(bi.exactStart);
+                int eM = (bi.exactEnd != null && bi.exactEnd.indexOf(':') > 0 && mins(bi.exactEnd) > sM)
+                        ? mins(bi.exactEnd) : (sM + 45);
+                bi.yTop = widgetTimeToY(sM, anchorMin, anchorY, anchorCount, gridTop);
+                bi.yBot = Math.max(bi.yTop + minBlockH, widgetTimeToY(eM, anchorMin, anchorY, anchorCount, gridTop));
+                if (bi.yBot > maxGridY) {
+                    bi.yBot = maxGridY;
+                    bi.yTop = Math.max(gridTop, Math.min(bi.yTop, bi.yBot - minBlockH));
+                }
+            } else {
+                float[] r0 = pos.get(bi.start);
+                if (r0 == null) continue;
+                float[] rEnd = pos.get(bi.endPeriod);
+                bi.yTop = r0[0];
+                bi.yBot = (rEnd != null) ? (rEnd[0] + rEnd[1]) : (bi.yTop + r0[1] * bi.span);
             }
+            bi.textYTop = bi.yTop;
+            bi.textYBot = bi.yBot;
+            items.add(bi);
+        }
+
+        // 按天连续纵轴聚类分配互不重叠的文字净空区间 [textYTop .. textYBot]
+        float minWidgetTextH = rowH * 0.70f;
+        for (int d = 1; d <= 7; d++) {
+            List<BlockItem> dayList = new ArrayList<BlockItem>();
+            for (BlockItem bi : items) {
+                if (bi.day == d) dayList.add(bi);
+            }
+            if (dayList.isEmpty()) continue;
+            Collections.sort(dayList, new Comparator<BlockItem>() {
+                @Override public int compare(BlockItem a, BlockItem b) {
+                    if (Math.abs(a.yTop - b.yTop) > 0.5f) return a.yTop < b.yTop ? -1 : 1;
+                    return (b.yBot - b.yTop) > (a.yBot - a.yTop) ? 1 : -1;
+                }
+            });
+            List<BlockItem> cluster = new ArrayList<BlockItem>();
+            float clusterMaxY = -1f;
+            for (BlockItem bi : dayList) {
+                if (!cluster.isEmpty() && bi.yTop >= clusterMaxY - 1.2f) {
+                    allocateWidgetClusterZones(cluster, minWidgetTextH);
+                    cluster.clear();
+                }
+                if (cluster.isEmpty()) clusterMaxY = -1f;
+                if (bi.yBot > clusterMaxY) clusterMaxY = bi.yBot;
+                cluster.add(bi);
+            }
+            if (!cluster.isEmpty()) allocateWidgetClusterZones(cluster, minWidgetTextH);
         }
 
         Collections.sort(items, new Comparator<BlockItem>() {
             @Override public int compare(BlockItem a, BlockItem b) {
                 if (a.custom != b.custom) return a.custom ? 1 : -1;
-                return a.start - b.start;
+                return a.yTop < b.yTop ? -1 : (a.yTop > b.yTop ? 1 : 0);
             }
         });
 
@@ -588,40 +991,56 @@ public class TodayWidget extends AppWidgetProvider {
         boolean showRoomOnWide = colWdp >= 30f && !isCompactH;
         // 2×3（含 MIUI 标称 140dp 网格，colWdp≈16dp）及所有常规双列宽度统一启用每行 2 字横向排版；仅极端 1 列宽 (<10dp) 才退回单字竖排
         boolean singleColVertical = colWdp < 10.0f;
+        float hGap = Math.max(1f, 0.58f * dp);
+        float vGap = Math.max(1f, 0.62f * dp);
+        float barW = Math.max(1.5f, 1.2f * u);
 
+        // 第一遍：先绘制全部项的真实比例时间跨度色块与左色条，使重叠区自然叠色混色且绝不半透明遮盖后画的文字
+        Paint pf = new Paint(Paint.ANTI_ALIAS_FLAG);
         for (BlockItem bi : items) {
-            float[] r0 = pos.get(bi.start);
-            if (r0 == null) continue;
-            int endN = Math.min(lastPeriod, bi.start + bi.span - 1);
-            float[] rEnd = pos.get(endN);
-            float top = r0[0];
-            float bottom = (rEnd != null) ? (rEnd[0] + rEnd[1]) : (top + r0[1] * bi.span);
-            float hGap = Math.max(1f, 0.58f * dp);
-            float vGap = Math.max(1f, 0.62f * dp);
+            float top = bi.yTop;
+            float bottom = bi.yBot;
+            if (bottom - top < 2f * vGap + 2f) continue;
             float left = gridL + colW * (bi.day - 1) + hGap;
             float right = gridL + colW * bi.day - hGap;
 
+            float sat = bi.isExam ? 0.76f : 0.62f;
             float fillAlpha = bi.done ? 0.14f : (dark ? 0.30f : 0.27f);
-            float lightVal = dark ? 0.66f : 0.55f;
-            int fill = hsl(bi.hue, 0.62f, lightVal, fillAlpha);
-            int line = hsl(bi.hue, 0.62f, dark ? 0.62f : 0.50f, bi.done ? 0.45f : 1f);
+            float lightVal = dark ? 0.65f : 0.54f;
+            int fill = hsl(bi.hue, sat, lightVal, fillAlpha);
+            int line = hsl(bi.hue, sat, dark ? 0.62f : 0.49f, bi.done ? 0.42f : 0.74f);
 
-            Paint pf = new Paint(Paint.ANTI_ALIAS_FLAG);
             pf.setColor(fill);
             RectF rect = new RectF(left, top + vGap, right, bottom - vGap);
             float br = Math.min(3.4f * u, (right - left) * 0.22f);
             cv.drawRoundRect(rect, br, br, pf);
             pf.setColor(line);
-            float barW = Math.max(1.5f, 1.2f * u);
             cv.drawRoundRect(new RectF(left, top + vGap, left + barW, bottom - vGap), barW / 2f, barW / 2f, pf);
+        }
 
-            if (bi.mergedCount > 1 && !bi.isTop) continue;
+        // 第二遍：在每项专属的像素净空区 [textYTop .. textYBot] 内独立裁剪排字，彻底杜绝叠字
+        for (BlockItem bi : items) {
+            if (bi.hidden) continue;
+            float top = bi.textYTop;
+            float bottom = bi.textYBot;
+            if (bottom - top < 2f * vGap + 3f) continue;
+            float left = gridL + colW * (bi.day - 1) + hGap;
+            float right = gridL + colW * bi.day - hGap;
+
+            int saveCnt = cv.save();
+            cv.clipRect(left, top + vGap, right, bottom - vGap);
+
+            if (bi.splitSub) {
+                pf.setColor(colLine);
+                pf.setStrokeWidth(Math.max(1f, 0.55f * dp));
+                cv.drawLine(left + barW + 1.2f * dp, top + vGap + 0.5f, right - 1.2f * dp, top + vGap + 0.5f, pf);
+            }
 
             p.setColor(bi.done ? colMuted : colText);
             float titleSize = clamp(6.9f * u, 3.6f * dp, 11.5f * dp);
             float innerPadL = barW + 1.0f * dp;
             float innerPadR = 0.85f * dp;
-            float innerPadT = 2.0f * dp;
+            float innerPadT = ((bottom - top) <= rowH * 1.15f ? 1.5f : 2.0f) * dp;
             float maxW = Math.max(8f, right - left - innerPadL - innerPadR);
 
             p.setTextSize(titleSize);
@@ -634,7 +1053,7 @@ public class TodayWidget extends AppWidgetProvider {
                 }
             }
 
-            String shown = (bi.done ? "✓" : "") + bi.name + (bi.mergedCount > 1 ? " 等" + bi.mergedCount + "个" : "");
+            String shown = (bi.done ? "✓" : "") + bi.name + (bi.badgeExtra > 0 ? " +" + bi.badgeExtra : "");
             List<String> lines = wrapSmart(shown, p, maxW, singleColVertical);
             Paint.FontMetrics fm = p.getFontMetrics();
             float step = titleSize * 1.15f;
@@ -687,14 +1106,17 @@ public class TodayWidget extends AppWidgetProvider {
                 }
             }
 
-            if (!isCompactH && bi.mergedCount <= 1 && bottom - lastTextBottom > 5.4f * u) {
+            if (!bi.hideEndLabel && !isCompactH && bi.badgeExtra == 0 && bottom - lastTextBottom > 5.4f * u) {
                 p.setColor(colSub);
                 p.setTextSize(clamp(4.7f * u, 3.8f * dp, 8.2f * dp));
-                String et = endTime(periods, bi.start + bi.span - 1);
+                String rawEt = (bi.exactEnd != null && bi.exactEnd.length() > 0)
+                        ? bi.exactEnd : endTime(periods, bi.endPeriod);
+                String et = (bottom < bi.yBot - 2.5f && rawEt.length() > 0) ? ("~" + rawEt) : rawEt;
                 if (!et.isEmpty() && p.measureText(et) <= maxW + innerPadL) {
-                    cv.drawText(et, right - p.measureText(et) - 1.3f * dp, bottom - 2.0f * dp, p);
+                    cv.drawText(et, right - p.measureText(et) - 1.3f * dp, bottom - 1.8f * dp, p);
                 }
             }
+            cv.restoreToCount(saveCnt);
         }
     }
 
@@ -728,21 +1150,22 @@ public class TodayWidget extends AppWidgetProvider {
     }
 
     private static int nearestPeriodStart(JSONArray periods, int min) {
-        int best = 1, bestDiff = 1000000;
+        int fallback = 1;
         for (int i = 0; i < periods.length(); i++) {
             JSONObject pr = periods.optJSONObject(i);
             if (pr == null) continue;
-            int d = Math.abs(mins(pr.optString("s")) - min);
-            if (d < bestDiff) { bestDiff = d; best = pr.optInt("n", 1); }
+            int n = pr.optInt("n", i + 1);
+            fallback = n;
+            if (mins(pr.optString("e")) > min) return n;
         }
-        return best;
+        return fallback;
     }
 
     private static int periodEndFor(JSONArray periods, int min) {
         int best = 1;
         for (int i = 0; i < periods.length(); i++) {
             JSONObject pr = periods.optJSONObject(i);
-            if (pr != null && mins(pr.optString("s")) <= min) best = pr.optInt("n", 1);
+            if (pr != null && mins(pr.optString("s")) < min) best = pr.optInt("n", i + 1);
         }
         return best;
     }

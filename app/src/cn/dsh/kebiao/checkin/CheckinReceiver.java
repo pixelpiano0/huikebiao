@@ -10,16 +10,17 @@ import java.util.Locale;
 import cn.dsh.kebiao.MainActivity;
 
 /**
- * 平安打卡广播接收器：
- * - 响应五班次错峰闹钟、25 秒短距重试链、22:35 终局复核、75 分钟低频 CAS 会话保活、可选 15 分钟心跳及开机自恢复
- * - 采用 goAsync() + 有界 PARTIAL_WAKE_LOCK（最长 28s 自动释放），彻底杜绝息屏网络 I/O 与 3 秒落库核验中途 CPU 二次休眠断流
+ * 平安打卡与统一认证保活广播接收器：
+ * - 响应五班次错峰闹钟、25 秒短距重试链、22:35 终局复核
+ * - 响应 75 分钟统一会话保活，遇断网/网关超时自动切换为 10 分钟短距补试（上限 3 次，恢复联网立即回归 75 分钟）
+ * - 采用 goAsync() + 有界 PARTIAL_WAKE_LOCK（最长 28s 自动释放），杜绝息屏网络 I/O 中途休眠断流
  */
 public class CheckinReceiver extends BroadcastReceiver {
 
     public static final String ACTION_RUN = "cn.dsh.kebiao.CHECKIN_RUN";
 
     private static final String NEED_LOGIN_MSG =
-            "平安打卡登录凭证已到期，请打开「绘课表 → 平安打卡」点击重新认证（认证后自动开启跨周续签）";
+            "平安打卡未完成：学校登录已过期，请打开绘课表在「设置」顶端重新登录";
 
     @Override
     public void onReceive(final Context ctx, Intent it) {
@@ -35,57 +36,50 @@ public class CheckinReceiver extends BroadcastReceiver {
         final boolean keepalive = it.getBooleanExtra("keepalive", false);
         final boolean retry = it.getBooleanExtra("retry", false);
 
-        if (keepalive) {
-            CheckinScheduler.armKeepAlive(appCtx);
-            runKeepAliveAsync(appCtx);
+        if (heartbeat) {
+            CheckinScheduler.cancelHeartbeat(appCtx);
             return;
         }
 
-        if (heartbeat) {
-            if (!CheckinStore.heartbeat(appCtx)) {
-                CheckinScheduler.cancelHeartbeat(appCtx);
+        if (keepalive) {
+            if (!CheckinStore.keepalive(appCtx)) {
+                CheckinScheduler.cancelKeepAlive(appCtx);
                 return;
             }
-            CheckinStore.addLog(appCtx, "心跳（后台存活记账）");
-            CheckinScheduler.armHeartbeat(appCtx);
-            CheckinAuth.touchAndProactiveRenewAsync(appCtx);
-            if (CheckinStore.auto(appCtx) && CheckinStore.isLoggedIn(appCtx) && CheckinScheduler.inWindowNow()) {
-                if (System.currentTimeMillis() - CheckinStore.lastAttempt(appCtx) >= 90000L) {
-                    runAsync(appCtx, false);
-                } else {
-                    CheckinStore.addLog(appCtx, "心跳：距上次尝试不足 90 秒，跳过顺带打卡");
-                }
-            }
+            runKeepAliveAsync(appCtx);
             return;
         }
 
         CheckinScheduler.scheduleAll(appCtx);
         if (sysEvent) {
-            CheckinStore.addLog(appCtx, "系统广播到达（" + shortAction(action) + "，已重挂闹钟）");
-            if (CheckinStore.heartbeat(appCtx)) {
-                CheckinScheduler.armHeartbeat(appCtx);
+            CheckinStore.addLog(appCtx, "系统广播到达（" + shortAction(action) + "，已重挂定时任务）");
+            if (CheckinStore.keepalive(appCtx)) {
+                CheckinAuth.touchAndProactiveRenewAsync(appCtx);
             }
-            CheckinAuth.touchAndProactiveRenewAsync(appCtx);
             if (!CheckinScheduler.inWindowNow()) {
                 return;
             }
         }
 
-        String label = recheck ? "22:35 复核班次"
-                : (retry ? "短距重试班次"
-                : (it.hasExtra("slot") ? "定时班次 " + fmtSlot(it.getIntExtra("slot", 0)) : "自动唤醒"));
+        String label = recheck ? "22:35 结果确认"
+                : (retry ? "自动重试"
+                : (it.hasExtra("slot") ? "定时打卡 " + fmtSlot(it.getIntExtra("slot", 0)) : "自动唤醒"));
         CheckinStore.addLog(appCtx, label + " 触发");
 
-        if (!CheckinStore.auto(appCtx)) {
-            CheckinStore.addLog(appCtx, label + "：自动打卡开关已关闭，跳过");
-            return;
-        }
         if (!CheckinStore.isLoggedIn(appCtx)) {
             CheckinStore.addLog(appCtx, label + "：尚未登录，跳过");
             return;
         }
-        if (recheck && !CheckinStore.recheck(appCtx)) {
-            return;
+        if (recheck) {
+            if (!CheckinStore.recheck(appCtx)) {
+                CheckinStore.addLog(appCtx, label + "：22:35 结果通知开关已关闭，跳过");
+                return;
+            }
+        } else {
+            if (!CheckinStore.auto(appCtx)) {
+                CheckinStore.addLog(appCtx, label + "：每晚自动打卡开关已关闭，跳过");
+                return;
+            }
         }
         runAsync(appCtx, recheck);
     }
@@ -121,14 +115,14 @@ public class CheckinReceiver extends BroadcastReceiver {
     }
 
     private void runKeepAliveAsync(final Context appCtx) {
-        final PowerManager.WakeLock wl = acquireWakeLock(appCtx, 20_000L);
+        final PowerManager.WakeLock wl = acquireWakeLock(appCtx, 22_000L);
         final PendingResult pr = goAsync();
         new Thread(new Runnable() {
             @Override
             public void run() {
+                CheckinAuth.TouchResult tr = CheckinAuth.TouchResult.NET_FAIL;
                 try {
-                    CheckinAuth.touchAndProactiveRenewSync(appCtx);
-                    // 若恰好处于夜间打卡窗口且今日尚未确认成功，顺手补一次兜底打卡
+                    tr = CheckinAuth.touchAndProactiveRenewSync(appCtx);
                     if (CheckinStore.auto(appCtx)
                             && CheckinStore.isLoggedIn(appCtx)
                             && CheckinScheduler.inWindowNow()
@@ -137,6 +131,28 @@ public class CheckinReceiver extends BroadcastReceiver {
                         doCheckin(appCtx);
                     }
                 } finally {
+                    try {
+                        if (tr == CheckinAuth.TouchResult.OK || tr == CheckinAuth.TouchResult.SKIPPED_RECENT) {
+                            if (CheckinStore.keepAliveRetryCount(appCtx) > 0 && tr == CheckinAuth.TouchResult.OK) {
+                                CheckinStore.addLog(appCtx, "断网补试成功：统一认证会话已恢复 75 分钟保活周期");
+                            }
+                            CheckinStore.setKeepAliveRetryCount(appCtx, 0);
+                            CheckinScheduler.armKeepAliveIn(appCtx, CheckinScheduler.KEEPALIVE_INTERVAL_MS);
+                        } else if (tr == CheckinAuth.TouchResult.SESSION_DEAD) {
+                            CheckinStore.setKeepAliveRetryCount(appCtx, 0);
+                            CheckinScheduler.cancelKeepAlive(appCtx);
+                        } else {
+                            int r = CheckinStore.incKeepAliveRetryCount(appCtx);
+                            if (r <= CheckinScheduler.MAX_KEEPALIVE_RETRIES) {
+                                CheckinStore.addLog(appCtx, "会话保活遇断网/超时，已预约 10 分钟后第 "
+                                        + r + "/" + CheckinScheduler.MAX_KEEPALIVE_RETRIES + " 次补试");
+                                CheckinScheduler.armKeepAliveIn(appCtx, CheckinScheduler.KEEPALIVE_RETRY_INTERVAL_MS);
+                            } else {
+                                CheckinStore.setKeepAliveRetryCount(appCtx, 0);
+                                CheckinScheduler.armKeepAliveIn(appCtx, CheckinScheduler.KEEPALIVE_INTERVAL_MS);
+                            }
+                        }
+                    } catch (Throwable ignored) {}
                     releaseWakeLock(wl);
                     try { pr.finish(); } catch (Throwable ignored) {}
                 }
@@ -175,20 +191,19 @@ public class CheckinReceiver extends BroadcastReceiver {
                     ? e.getMessage() : NEED_LOGIN_MSG;
             CheckinStore.setLast(ctx, false, NEED_LOGIN_MSG, null, -1, "401", cleanReason);
             CheckinStore.addRecord(ctx, false, NEED_LOGIN_MSG, "401", cleanReason);
-            CheckinStore.addLog(ctx, "自动打卡：登录凭证已到期（401），等待重新认证");
+            CheckinStore.addLog(ctx, "自动打卡：登录凭证已到期（401），等待重新登录");
             CheckinNotify.done(ctx, NEED_LOGIN_MSG);
             MainActivity.notifyCheckinUpdatedFromBg();
             return;
         } catch (Exception e) {
-            String em = CheckinAuth.scrubJwt(e.getMessage() != null ? e.getMessage() : e.toString());
-            res = new CheckinCore.Res(false, "自动打卡异常：" + em, "NET_ERR", em);
+            CheckinCore.ErrInfo ei = CheckinCore.humanizeException(e);
+            res = new CheckinCore.Res(false, ei.shortMsg, ei.code, ei.detailMsg);
         }
 
-        // 若此前状态并非「今日已成功」，即使本次是查重发现已打过卡，也要刷新绿色状态覆盖早先的临时报错
         boolean wasAlreadyOkToday = CheckinStore.isLastOkToday(ctx);
         boolean notable = !res.ok || res.attempts > 0 || !wasAlreadyOkToday;
         if (notable) {
-            CheckinStore.setLast(ctx, res.ok, res.msg, res.roomName, res.dist, res.errCode, res.errMsg);
+            CheckinStore.setLast(ctx, res.ok, res.msg, null, res.dist, res.errCode, res.errMsg);
             CheckinStore.addRecord(ctx, res.ok, res.msg, res.errCode, res.errMsg);
             CheckinNotify.done(ctx, res.msg);
         }
@@ -198,7 +213,7 @@ public class CheckinReceiver extends BroadcastReceiver {
         if (!res.ok && CheckinScheduler.inWindowNow()) {
             int n = CheckinStore.incRetry(ctx);
             if (n <= 3) {
-                CheckinStore.addLog(ctx, "自动打卡未完成，已预约 25 秒后第 " + n + "/3 次短距重试");
+                CheckinStore.addLog(ctx, "自动打卡暂未完成，25 秒后将进行第 " + n + "/3 次自动重试");
                 CheckinScheduler.retrySoon(ctx, 25);
             }
         }
@@ -213,24 +228,25 @@ public class CheckinReceiver extends BroadcastReceiver {
             CheckinCore.Res qr = CheckinCore.queryStatusWithAutoRefresh(ctx, true);
             if (qr.ok && !qr.signTime.isEmpty()) {
                 ok = true;
-                msg = "【22:35 复核通过】今日已完成打卡（" + qr.signTime + "）";
-            } else if ("NET_ERR".equals(qr.errCode)) {
-                errCode = "NET_ERR";
+                msg = "今晚平安打卡已确认完成（打卡时间 " + qr.signTime + "）";
+            } else if (qr.errCode != null && !qr.errCode.isEmpty()) {
+                errCode = qr.errCode;
                 errMsg = qr.errMsg;
-                msg = "【22:35 复核异常】" + qr.msg;
+                msg = "22:35 核对打卡结果时网络未连上，可打开绘课表点「刷新状态」确认今晚是否打上";
             } else {
                 errCode = "UNSIGNED";
-                errMsg = "22:35 窗口关闭后仍未查询到今日打卡落库记录";
-                msg = "【22:35 复核警告】今日未查询到打卡记录（窗口已关闭）";
+                errMsg = "今晚 22:30 打卡截止后，学校系统中仍未查到你的打卡记录";
+                msg = "提醒：今晚 22:30 截止前未查到你的打卡记录，请留意明日按时打卡或联系辅导员说明";
             }
         } catch (CheckinAuth.NeedLogin e) {
             errCode = "401";
             errMsg = e.getMessage() != null ? e.getMessage() : NEED_LOGIN_MSG;
-            msg = "【22:35 复核】" + NEED_LOGIN_MSG;
+            msg = "学校登录状态已过期，无法核对今晚打卡结果，请打开绘课表重新登录";
         } catch (Exception e) {
-            errCode = "NET_ERR";
-            errMsg = CheckinAuth.scrubJwt(e.getMessage());
-            msg = "【22:35 复核异常】查询失败：" + errMsg;
+            CheckinCore.ErrInfo ei = CheckinCore.humanizeException(e);
+            errCode = ei.code;
+            errMsg = ei.detailMsg;
+            msg = "22:35 核对打卡结果时网络异常，可打开绘课表手动刷新确认";
         }
         CheckinStore.setLast(ctx, ok, msg, null, -1, errCode, errMsg);
         CheckinStore.addRecord(ctx, ok, msg, errCode, errMsg);

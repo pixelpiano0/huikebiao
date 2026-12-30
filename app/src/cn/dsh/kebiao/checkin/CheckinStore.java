@@ -1,8 +1,10 @@
 package cn.dsh.kebiao.checkin;
 
 import android.app.AlarmManager;
+import android.app.NotificationManager;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.PowerManager;
 
@@ -16,21 +18,35 @@ import java.util.TimeZone;
 
 import cn.dsh.kebiao.Diag;
 
-/** 平安打卡本地持久化（独立于课表数据，支持导出为前端 JSON 状态快照） */
+/** 平安打卡与统一认证本地持久化（不保存或向界面暴露用户个人信息） */
 public final class CheckinStore {
 
     private static final String PREF = "kebiao_checkin";
     private static final int MAX_RECORDS = 30;
     private static final int MAX_LOGS = 150;
     private static final TimeZone TZ_CN = TimeZone.getTimeZone("Asia/Shanghai");
+    private static volatile boolean migratedDefaultOffV13 = false;
 
     private CheckinStore() {}
 
     private static SharedPreferences sp(Context c) {
-        return c.getSharedPreferences(PREF, Context.MODE_PRIVATE);
+        SharedPreferences p = c.getSharedPreferences(PREF, Context.MODE_PRIVATE);
+        if (!migratedDefaultOffV13) {
+            migratedDefaultOffV13 = true;
+            if (!p.getBoolean("ck_default_off_v13_init", false)) {
+                p.edit()
+                        .putBoolean("ck_default_off_v13_init", true)
+                        .putBoolean("auto", false)
+                        .putBoolean("recheck", false)
+                        .putBoolean("keepalive_enabled", false)
+                        .putBoolean("first_perm_prompted", false)
+                        .apply();
+            }
+        }
+        return p;
     }
 
-    // ---------- 认证、双令牌与 CAS TGC 根会话 ----------
+    // ---------- 认证令牌、WebVPN 统一会话与 CAS TGC ----------
     public static String accessToken(Context c) {
         return sp(c).getString("access_token", "");
     }
@@ -55,6 +71,22 @@ public final class CheckinStore {
         return v;
     }
 
+    public static String webvpnCookies(Context c) {
+        return sp(c).getString("webvpn_cookies", "");
+    }
+
+    public static void saveWebvpnCookies(Context c, String cookies) {
+        if (cookies == null || cookies.trim().isEmpty()) return;
+        sp(c).edit()
+                .putString("webvpn_cookies", cookies.trim())
+                .putLong("webvpn_saved_ts", System.currentTimeMillis())
+                .apply();
+    }
+
+    public static void clearWebvpnCookies(Context c) {
+        sp(c).edit().remove("webvpn_cookies").remove("webvpn_saved_ts").apply();
+    }
+
     public static String casTgc(Context c) {
         return sp(c).getString("cas_tgc", "");
     }
@@ -71,12 +103,33 @@ public final class CheckinStore {
         sp(c).edit().remove("cas_tgc").remove("tgc_saved_ts").apply();
     }
 
+    public static boolean hasKeepAliveSession(Context c) {
+        return !webvpnCookies(c).isEmpty()
+                || !CheckinAuth.extractWebvpnCasCookies().isEmpty()
+                || !casTgc(c).isEmpty()
+                || !CheckinAuth.extractWebViewCasTgc().isEmpty();
+    }
+
     public static long lastTouch(Context c) {
         return sp(c).getLong("last_touch_ts", 0L);
     }
 
     public static void setLastTouch(Context c, long ts) {
         sp(c).edit().putLong("last_touch_ts", ts).apply();
+    }
+
+    public static int keepAliveRetryCount(Context c) {
+        return sp(c).getInt("keepalive_retry_n", 0);
+    }
+
+    public static void setKeepAliveRetryCount(Context c, int n) {
+        sp(c).edit().putInt("keepalive_retry_n", Math.max(0, n)).apply();
+    }
+
+    public static int incKeepAliveRetryCount(Context c) {
+        int next = keepAliveRetryCount(c) + 1;
+        setKeepAliveRetryCount(c, next);
+        return next;
     }
 
     public static void invalidateAccessToken(Context c) {
@@ -106,44 +159,39 @@ public final class CheckinStore {
                 .remove("refresh_token")
                 .remove("access_exp")
                 .remove("refresh_exp")
+                .remove("webvpn_cookies")
+                .remove("webvpn_saved_ts")
                 .remove("cas_tgc")
                 .remove("tgc_saved_ts")
                 .remove("last_touch_ts")
+                .remove("keepalive_retry_n")
                 .remove("account_label")
                 .remove("auth_source")
+                .remove("phone")
+                .remove("room_name")
                 .apply();
     }
 
     public static boolean isLoggedIn(Context c) {
-        return !refreshToken(c).isEmpty() || !casTgc(c).isEmpty();
+        return !refreshToken(c).isEmpty() || !webvpnCookies(c).isEmpty() || !casTgc(c).isEmpty();
     }
 
-    public static String accountLabel(Context c) {
-        return sp(c).getString("account_label", "");
-    }
-
-    public static String authSource(Context c) {
-        return sp(c).getString("auth_source", "");
-    }
-
-    public static void setAccountInfo(Context c, String label, String source) {
+    public static void markUnifiedLoginDone(Context c) {
         sp(c).edit()
-                .putString("account_label", label == null ? "" : label)
-                .putString("auth_source", source == null ? "" : source)
+                .putBoolean("unified_ever_logged", true)
+                .remove("account_label")
+                .remove("phone")
+                .remove("room_name")
                 .apply();
     }
 
-    public static String phone(Context c) {
-        return sp(c).getString("phone", "");
+    public static boolean hasUnifiedEverLogged(Context c) {
+        return sp(c).getBoolean("unified_ever_logged", false) || isLoggedIn(c);
     }
 
-    public static void setPhone(Context c, String p) {
-        sp(c).edit().putString("phone", p == null ? "" : p).apply();
-    }
-
-    // ---------- 开关策略 ----------
+    // ---------- 开关策略（默认全部关闭，首次开启总开关时统一引导申请所需手机权限） ----------
     public static boolean auto(Context c) {
-        return sp(c).getBoolean("auto", true);
+        return sp(c).getBoolean("auto", false);
     }
 
     public static void setAuto(Context c, boolean on) {
@@ -151,30 +199,41 @@ public final class CheckinStore {
     }
 
     public static boolean recheck(Context c) {
-        return sp(c).getBoolean("recheck", true);
+        return sp(c).getBoolean("recheck", false);
     }
 
     public static void setRecheck(Context c, boolean on) {
         sp(c).edit().putBoolean("recheck", on).apply();
     }
 
-    public static boolean heartbeat(Context c) {
-        return sp(c).getBoolean("heartbeat_enabled", false);
+    public static boolean keepalive(Context c) {
+        return sp(c).getBoolean("keepalive_enabled", false);
     }
 
-    public static void setHeartbeat(Context c, boolean on) {
-        sp(c).edit().putBoolean("heartbeat_enabled", on).apply();
+    public static void setKeepalive(Context c, boolean on) {
+        sp(c).edit().putBoolean("keepalive_enabled", on).apply();
     }
 
-    public static boolean exitWarn(Context c) {
-        return sp(c).getBoolean("exit_warn_enabled", false);
+    public static boolean firstPermPrompted(Context c) {
+        return sp(c).getBoolean("first_perm_prompted", false);
     }
 
-    public static void setExitWarn(Context c, boolean on) {
-        sp(c).edit().putBoolean("exit_warn_enabled", on).apply();
+    public static void setFirstPermPrompted(Context c, boolean done) {
+        sp(c).edit().putBoolean("first_perm_prompted", done).apply();
     }
 
-    // ---------- 状态与重试计数 ----------
+    public static void resetSwitchesToDefaultOff(Context c) {
+        sp(c).edit()
+                .putBoolean("ck_default_off_v13_init", true)
+                .putBoolean("auto", false)
+                .putBoolean("recheck", false)
+                .putBoolean("keepalive_enabled", false)
+                .putBoolean("first_perm_prompted", false)
+                .putLong("next_slot_ts", 0L)
+                .apply();
+    }
+
+    // ---------- 状态与重试计数（不持久化宿舍名等用户身份字段） ----------
     public static void setLast(Context c, boolean ok, String msg, String roomName, double dist) {
         setLast(c, ok, msg, roomName, dist, "", "");
     }
@@ -186,10 +245,8 @@ public final class CheckinStore {
                 .putString("last_msg", msg == null ? "" : msg)
                 .putString("last_err_code", ok ? "" : (errCode == null ? "" : errCode))
                 .putString("last_err_msg", ok ? "" : (errMsg == null ? "" : errMsg))
-                .putLong("last_ts", System.currentTimeMillis());
-        if (roomName != null && !roomName.isEmpty()) {
-            ed.putString("room_name", roomName);
-        }
+                .putLong("last_ts", System.currentTimeMillis())
+                .remove("room_name");
         if (dist >= 0) {
             ed.putFloat("last_dist", (float) dist);
         }
@@ -296,6 +353,24 @@ public final class CheckinStore {
         return sdf.format(new Date(ts));
     }
 
+    public static boolean isNotificationGranted(Context c) {
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                if (c.checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                        != PackageManager.PERMISSION_GRANTED) {
+                    return false;
+                }
+            }
+            if (Build.VERSION.SDK_INT >= 24) {
+                NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm != null && !nm.areNotificationsEnabled()) {
+                    return false;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return true;
+    }
+
     public static boolean isBatteryWhitelisted(Context c) {
         try {
             if (Build.VERSION.SDK_INT >= 23) {
@@ -323,21 +398,20 @@ public final class CheckinStore {
             boolean logged = isLoggedIn(c);
             long nowSec = System.currentTimeMillis() / 1000L;
             long rExp = refreshExp(c);
-            boolean hasTgc = !casTgc(c).isEmpty() || !CheckinAuth.extractWebViewCasTgc().isEmpty();
-            boolean authExpired = logged && rExp > 0L && rExp <= nowSec && !hasTgc;
+            boolean hasSession = hasKeepAliveSession(c);
+            boolean authExpired = logged && rExp > 0L && rExp <= nowSec && !hasSession;
             o.put("loggedIn", logged);
-            o.put("accountLabel", accountLabel(c));
-            o.put("authSource", authSource(c));
-            o.put("phone", phone(c));
+            o.put("everLogged", hasUnifiedEverLogged(c));
             o.put("accessExp", accessExp(c));
             o.put("refreshExp", rExp);
             o.put("refreshExpStr", rExp > 0 ? fmt(rExp * 1000L, "MM-dd HH:mm") : "");
-            o.put("tgcReady", hasTgc);
+            o.put("tgcReady", hasSession);
             o.put("authExpired", authExpired);
             o.put("auto", auto(c));
             o.put("recheck", recheck(c));
-            o.put("heartbeat", heartbeat(c));
-            o.put("exitWarn", exitWarn(c));
+            o.put("keepalive", keepalive(c));
+            o.put("firstPermPrompted", firstPermPrompted(c));
+            o.put("notifGranted", isNotificationGranted(c));
             o.put("batteryWhitelisted", isBatteryWhitelisted(c));
             o.put("exactAlarmAllowed", canExactAlarm(c));
             o.put("inWindow", CheckinScheduler.inWindowNow());
@@ -351,7 +425,6 @@ public final class CheckinStore {
             long lastTs = p.getLong("last_ts", 0L);
             o.put("lastTs", lastTs);
             o.put("lastTimeStr", lastTs > 0 ? fmt(lastTs, "MM-dd HH:mm:ss") : "");
-            o.put("roomName", p.getString("room_name", ""));
             o.put("lastDist", Math.round(p.getFloat("last_dist", -1f) * 10.0) / 10.0);
             o.put("records", getRecords(c));
             o.put("logs", getLogs(c));

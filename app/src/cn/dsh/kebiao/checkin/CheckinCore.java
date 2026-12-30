@@ -71,6 +71,65 @@ public final class CheckinCore {
         }
     }
 
+    public static final class ErrInfo {
+        public final String code;
+        public final String shortMsg;
+        public final String detailMsg;
+
+        public ErrInfo(String code, String shortMsg, String detailMsg) {
+            this.code = code;
+            this.shortMsg = shortMsg;
+            this.detailMsg = detailMsg;
+        }
+    }
+
+    /** 将底层网络异常、网关 5xx 或认证报错翻译为用户一眼能懂的中文说明 */
+    public static ErrInfo humanizeException(Throwable e) {
+        String raw = "";
+        if (e != null) {
+            String m = e.getMessage();
+            raw = CheckinAuth.scrubJwt((m != null && !m.trim().isEmpty()) ? m.trim() : e.getClass().getSimpleName());
+        }
+        String cls = e != null ? e.getClass().getName().toLowerCase(Locale.US) : "";
+        String low = (cls + " " + raw).toLowerCase(Locale.US);
+
+        if (low.contains("unknownhost") || low.contains("unable to resolve host")
+                || low.contains("no address associated") || low.contains("enetunreach")
+                || low.contains("network is unreachable") || low.contains("ehostunreach")) {
+            return new ErrInfo("NET_OFFLINE",
+                    "打卡暂未成功：手机当前未连接网络",
+                    "手机目前没有连上网，或无法访问学校打卡服务器。请检查 Wi-Fi 或移动数据开关是否正常；若是夜间自动打卡，联网后后续班次会自动重试。");
+        }
+        if (low.contains("ssl") || low.contains("certpath") || low.contains("certificate") || low.contains("handshake")) {
+            return new ErrInfo("NET_SSL",
+                    "打卡暂未成功：当前网络需要先完成上网认证",
+                    "无法与学校服务器建立安全连接。如果你正连着校园网 Wi-Fi，请先打开手机浏览器完成校园网上网登录，或改用手机流量再试。");
+        }
+        if (low.contains("sockettimeout") || low.contains("timed out") || low.contains("timeout") || low.contains("预算时间到")) {
+            return new ErrInfo("NET_TIMEOUT",
+                    "打卡暂未成功：连接学校服务器超时",
+                    "学校打卡服务器响应太慢（常见于晚上 9 点刚开放打卡的人流高峰，或当前手机信号较弱）。无需担心，夜间自动打卡稍后会自动重试。");
+        }
+        if (low.contains("connectexception") || low.contains("connection refused")
+                || low.contains("connection reset") || low.contains("eofexception") || low.contains("broken pipe")) {
+            return new ErrInfo("NET_CONN",
+                    "打卡暂未成功：与学校服务器的连接中断",
+                    "连接学校打卡服务器时中途断开，可能是当前网络不稳定或学校服务器正在重启，稍后将自动重试。");
+        }
+        if (low.contains("http 50") || low.contains("code=50") || low.contains("高峰繁忙")
+                || low.contains("换票繁忙") || low.contains("非预期页面") || low.contains("非 json")) {
+            return new ErrInfo("SERVER_BUSY",
+                    "打卡暂未成功：学校打卡服务器当前繁忙",
+                    "学校学工系统当前访问人数过多或正在临时维护。你的登录状态完好，无需重新登录，稍后会自动再次尝试打卡。");
+        }
+        String fallbackDetail = raw.isEmpty()
+                ? "连接学校打卡系统时遇到临时网络异常，请检查网络后重试。"
+                : raw;
+        return new ErrInfo("NET_ERR",
+                "打卡暂未成功：网络连接或学校服务临时异常",
+                fallbackDetail);
+    }
+
     private CheckinCore() {}
 
     public static void calibrateServerClock(HttpURLConnection c) {
@@ -161,7 +220,7 @@ public final class CheckinCore {
             if (loc != null && (loc.contains("cas.csuft.edu.cn") || loc.contains("login"))) {
                 throw new CheckinAuth.TokenRejectedException("业务接口重定向至登录页");
             }
-            throw new Exception("学工网关重定向异常（HTTP " + code + "）");
+            throw new Exception("学校打卡服务器正在跳转维护（HTTP " + code + "），请稍后再试");
         }
 
         InputStream is = (code >= 400) ? c.getErrorStream() : c.getInputStream();
@@ -171,17 +230,17 @@ public final class CheckinCore {
 
         // 严格区分 502/503/504 网关 HTML 错误页与登录态失效，绝不把晚高峰服务器拥堵误判为退出登录
         if (code >= 500 && !trimmed.startsWith("{")) {
-            throw new Exception("学工服务器高峰繁忙（HTTP " + code + "），稍后将自动重试");
+            throw new Exception("学校打卡服务器当前繁忙（HTTP " + code + "），稍后将自动重试");
         }
         if (trimmed.startsWith("<")) {
             String lower = trimmed.toLowerCase(Locale.US);
             if (code < 400 && (lower.contains("cas.csuft.edu.cn") || lower.contains("login"))) {
                 throw new CheckinAuth.TokenRejectedException("接口返回统一认证登录页");
             }
-            throw new Exception("学工网关返回非预期页面（HTTP " + code + "）");
+            throw new Exception("学校服务器返回了网页而非打卡数据（HTTP " + code + "），若连着校园 Wi-Fi 请确认已完成上网认证");
         }
         if (!trimmed.startsWith("{")) {
-            throw new Exception("学工接口响应异常（HTTP " + code + "）");
+            throw new Exception("学校打卡服务暂时响应异常（HTTP " + code + "），请稍后再试");
         }
 
         JSONObject j = new JSONObject(trimmed);
@@ -290,10 +349,10 @@ public final class CheckinCore {
         } catch (CheckinAuth.NeedLogin nl) {
             throw nl;
         } catch (CheckinAuth.TokenRejectedException tre2) {
-            throw new CheckinAuth.NeedLogin("登录凭证已失效，请重新完成一次统一身份认证");
+            throw new CheckinAuth.NeedLogin("学校登录状态已过期，请前往「设置」最顶端重新登录");
         } catch (Exception e) {
-            String em = CheckinAuth.scrubJwt(e.getMessage() != null ? e.getMessage() : e.toString());
-            return new Res(false, "查询失败：" + em, "NET_ERR", em);
+            ErrInfo ei = humanizeException(e);
+            return new Res(false, ei.shortMsg, ei.code, ei.detailMsg);
         }
     }
 
@@ -305,42 +364,42 @@ public final class CheckinCore {
             try {
                 return runOnceInternal(token, fullRetry, backgroundFast, listener);
             } catch (CheckinAuth.TokenRejectedException tre) {
-                CheckinStore.addLog(ctx, "业务接口提示令牌失效，正在自动刷新/续签并重试…");
+                CheckinStore.addLog(ctx, "打卡令牌已过期，正在自动续期并重试…");
                 if (listener != null) {
-                    listener.onStep("自动续期", "检测到旧令牌失效，正在自动换发新令牌…");
+                    listener.onStep("刷新登录", "正在自动刷新学校登录状态…");
                 }
                 token = CheckinAuth.forceRefreshOrRenew(ctx, backgroundFast);
                 try {
                     return runOnceInternal(token, fullRetry, backgroundFast, listener);
                 } catch (CheckinAuth.TokenRejectedException tre2) {
-                    throw new CheckinAuth.NeedLogin("登录凭证已失效，请重新完成一次统一身份认证");
+                    throw new CheckinAuth.NeedLogin("学校登录状态已过期，请前往「设置」最顶端重新登录");
                 }
             }
         } catch (CheckinAuth.NeedLogin nl) {
             throw nl;
         } catch (Exception e) {
-            String em = CheckinAuth.scrubJwt(e.getMessage() != null ? e.getMessage() : e.toString());
-            return new Res(false, "打卡异常：" + em, "NET_ERR", em);
+            ErrInfo ei = humanizeException(e);
+            return new Res(false, ei.shortMsg, ei.code, ei.detailMsg);
         }
     }
 
     private static Res runOnceInternal(String token, boolean fullRetry, boolean fastTimeout,
                                        StepListener listener) throws Exception {
         String day = today();
-        if (listener != null) listener.onStep("查重校验", "查询今日打卡记录…");
+        if (listener != null) listener.onStep("查询状态", "正在确认今晚是否已经打过卡…");
         String t0 = alreadySigned(token, day, fastTimeout);
         if (t0 != null) {
-            if (listener != null) listener.onStep("查重校验", "今日已打卡（" + t0 + "），幂等跳过");
+            if (listener != null) listener.onStep("查询状态", "今晚已打卡（" + t0 + "），无需重复提交");
             Res r = new Res(true, "今日已打卡：" + t0);
             r.signTime = t0;
             return r;
         }
 
-        if (listener != null) listener.onStep("拉取任务", "读取宿舍登记点与允许半径…");
+        if (listener != null) listener.onStep("准备定位", "正在读取学校登记的宿舍位置…");
         JSONObject j1 = http("GET", TASK_PATH, "taskId=" + TASK_ID, null, token, fastTimeout);
         int taskCode = j1.optInt("code", 200);
         if (taskCode >= 500) {
-            String tm = j1.optString("msg", j1.optString("message", "学工任务接口繁忙"));
+            String tm = j1.optString("msg", j1.optString("message", "学校打卡任务接口繁忙"));
             throw new Exception(tm + "（code=" + taskCode + "）");
         }
         JSONObject d1 = optObj(j1, "data");
@@ -350,10 +409,13 @@ public final class CheckinCore {
         if (roomId.isEmpty()) {
             String srvHint = j1.optString("msg", j1.optString("message", "")).trim();
             if (!srvHint.isEmpty() && !j1.optBoolean("success", true)) {
-                return new Res(false, "打卡未成功（code=" + taskCode + " " + srvHint + "）",
+                return new Res(false, "打卡未成功：" + srvHint,
                         String.valueOf(taskCode), srvHint);
             }
-            return new Res(false, "打卡未成功", "NO_ROOM", "任务详情缺少本人宿舍登记信息（roomId 为空）");
+            return new Res(false,
+                    "打卡未成功：学校系统中未查到你的宿舍信息",
+                    "NO_ROOM",
+                    "学校「一校通」学工系统里未查到你的宿舍绑定记录，无法自动生成宿舍定位打卡。请先在学校「一校通」确认已登记宿舍，或联系辅导员核实。");
         }
 
         double regLat = dv.optDouble("locationLat", 0.0);
@@ -381,8 +443,8 @@ public final class CheckinCore {
             double dist = distance(rc[0], rc[1], refLat, refLng);
             if (dist >= allow) {
                 String rangeDetail = String.format(Locale.US,
-                        "生成坐标超出打卡允许范围：%.1f 米 > %s 米", dist, trimNum(allow));
-                return new Res(false, "打卡未成功", "OUT_OF_RANGE", rangeDetail);
+                        "生成的定位距离（%.1f 米）超出了学校允许的打卡半径（%s 米），请重新点击立即打卡再试一次。", dist, trimNum(allow));
+                return new Res(false, "打卡未成功：定位距离超出学校允许范围", "OUT_OF_RANGE", rangeDetail);
             }
 
             String latStr = Double.toString(rc[0]);
@@ -407,7 +469,7 @@ public final class CheckinCore {
             body.put("stuTaskId", stuMd5);
 
             if (listener != null) {
-                listener.onStep("提交打卡", "第 " + actualTries + "/" + maxTry + " 次提交请求…");
+                listener.onStep("提交打卡", "正在提交打卡（第 " + actualTries + "/" + maxTry + " 次）…");
             }
             JSONObject jr = http("POST", SIGN_PATH, null, body, token, fastTimeout);
             int code = jr.optInt("code", -1);
@@ -422,7 +484,7 @@ public final class CheckinCore {
             }
 
             if (listener != null) {
-                listener.onStep("落库核验", "等待 3 秒确认服务端打卡记录…");
+                listener.onStep("确认结果", "等待 3 秒，确认学校系统已保存记录…");
             }
             sleep(3000);
             String ts = alreadySigned(token, day, fastTimeout);
@@ -435,17 +497,26 @@ public final class CheckinCore {
                 return r;
             }
             if (ok) {
-                lastCode = "200";
-                lastErrMsg = "服务端返回 200，但复查未查到今日落库记录";
+                lastCode = "SYNC_DELAY";
+                lastErrMsg = "打卡请求已发送成功，但学校系统保存记录稍有延迟，尚未查到今晚记录";
             } else {
                 lastCode = code >= 0 ? String.valueOf(code) : "UNKNOWN";
-                lastErrMsg = srvMsg.isEmpty() ? "服务端未返回具体原因" : srvMsg;
+                lastErrMsg = srvMsg.isEmpty() ? "学校服务器暂未返回具体原因，请稍后重试" : srvMsg;
             }
             if (attempt + 1 < maxTry) {
                 sleep(10000);
             }
         }
-        String summary = "打卡未成功（code=" + lastCode + " " + lastErrMsg + "）";
+        String summary;
+        if (lastErrMsg.contains("未到") || lastErrMsg.contains("不在签到")) {
+            summary = "当前不在打卡开放时间（每晚 21:00–22:30）";
+        } else if (lastErrMsg.contains("已过") || lastErrMsg.contains("已结束")) {
+            summary = "今晚打卡已截止（开放时间为 21:00–22:30）";
+        } else if ("SYNC_DELAY".equals(lastCode)) {
+            summary = "打卡已提交，学校系统保存稍有延迟，稍后将自动确认";
+        } else {
+            summary = "打卡未成功：" + lastErrMsg;
+        }
         Res r = new Res(false, summary, lastCode, lastErrMsg);
         r.roomName = roomLabel;
         r.attempts = actualTries;

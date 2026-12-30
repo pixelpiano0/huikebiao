@@ -71,11 +71,17 @@ function openGroupDetail(groupRefs) {
     const c = entry.item;
     const r = periodRange(c.start, c.span);
     const done = c.custom && isCourseDoneOn(c, entry.date);
-    return `<div class="gcard${done ? ' is-done' : ''}" style="border-left:3px ${c.custom ? 'dashed' : 'solid'} hsl(${courseHue(c)} 62% 52%)">
+    const isEx = !!c.examTaskId;
+    const timeStr = (c.exactStart && c.exactEnd) ? `${c.exactStart}–${c.exactEnd}` : `${r.s}–${r.e}`;
+    let tagBadge = '';
+    if (done) tagBadge = '<span class="gtag" style="border-style:solid;border-color:var(--ok);color:var(--ok)">✓ 已完成</span>';
+    else if (isEx) tagBadge = '<span class="gtag" style="border-style:solid;border-color:var(--danger);color:var(--danger)">考试</span>';
+    else if (c.custom) tagBadge = '<span class="gtag">任务</span>';
+    return `<div class="gcard${done ? ' is-done' : ''}" style="border-left:3px ${isEx || !c.custom ? 'solid' : 'dashed'} hsl(${courseHue(c)} ${isEx ? '78%' : '62%'} 52%)">
       <div class="gname">${esc(c.name)}</div>
-      <div class="gmeta">周${WEEK_CN[c.day - 1]} ${r.s}–${r.e}</div>
-      <div class="gmeta">${esc(c.room || '地点未填')}${c.teacher ? ' · ' + esc(c.teacher) : ''}</div>
-      ${c.custom ? `<span class="gtag">${done ? '✓ 已完成' : '任务'}</span>` : ''}
+      <div class="gmeta">周${WEEK_CN[c.day - 1]} ${esc(timeStr)}（第 ${c.start}–${c.start + c.span - 1} 节）</div>
+      <div class="gmeta">${esc(c.examRoom || c.room || '地点未填')}${c.teacher ? ' · ' + esc(c.teacher) : ''}</div>
+      ${tagBadge}
       <div class="gacts">
         ${c.custom ? `<button class="btn ${done ? '' : 'ok'}" data-gdone="${c.id}" data-gdate="${entry.date}">${done ? '撤销' : '✓ 完成'}</button>` : ''}
         <button class="btn" data-gedit="${c.id}">编辑</button>
@@ -227,9 +233,6 @@ function openExamDetail(examId) {
   const btnJump = $('#exd-jump-week');
   if (btnJump && ex.date) {
     btnJump.onclick = () => {
-      if (data.prefs && data.prefs.examInGrid === false) {
-        data.prefs.examInGrid = true;
-      }
       if (Array.isArray(data.deletedExamTasks)) {
         data.deletedExamTasks = data.deletedExamTasks.filter(id => id !== ex.id);
       }
@@ -305,7 +308,37 @@ function openCourseEditor(id) {
   };
 }
 
-/* ---------- 自建任务编辑器（同时支持新建与完整编辑） ---------- */
+/* ---------- 课表页「新建」半屏双格引导弹窗（上 2/3 左右双选 + 下 1/3 时间选择方式对比说明） ---------- */
+function openNewCreateChooser() {
+  openSheet(`
+    <div class="nc-chooser">
+      <div class="nc-top">
+        <button type="button" class="nc-card nc-course" id="nc-pick-course">
+          <div class="nc-icon">
+            <svg viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="16" rx="3"/><path d="M3.5 9.5h17M9 4v16M9 14.8h11.5"/></svg>
+          </div>
+          <div class="nc-title">新建课程</div>
+          <div class="nc-sub">按第 1–12 节点选</div>
+        </button>
+        <button type="button" class="nc-card nc-event" id="nc-pick-event">
+          <div class="nc-icon">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12.5" r="8"/><path d="M12 8.2v4.5l3 1.8M8 3.2h8"/></svg>
+          </div>
+          <div class="nc-title">新建日程</div>
+          <div class="nc-sub">按几点几分自由定时</div>
+        </button>
+      </div>
+      <div class="nc-bottom">
+        <div class="nc-exp-row"><b class="nc-tag-c">新建课程</b><span>按学校<b>第 1–12 节</b>点选占用节次，整格对齐上下课时间。</span></div>
+        <div class="nc-exp-row"><b class="nc-tag-e">新建日程</b><span>按<b>具体几点几分</b>（或全天）自由设起止时间，按比例落在时间轴对应位置。</span></div>
+      </div>
+    </div>
+  `);
+  $('#nc-pick-course').onclick = () => openTaskEditor(null);
+  $('#nc-pick-event').onclick = () => openEventEditor(null);
+}
+
+/* ---------- 新建课程（按节次跨节多选，同时支持新建与完整编辑） ---------- */
 function openTaskEditor(editId) {
   const existing = editId ? data.courses.find(x => x.id === editId) : null;
   const today = new Date();
@@ -321,8 +354,8 @@ function openTaskEditor(editId) {
   const dayOpts = WEEK_CN.map((w, i) => `<option value="${i + 1}" ${i + 1 === defaultDay ? 'selected' : ''}>周${w}</option>`).join('');
   const periodChips = data.periods.map(p => `<button type="button" class="pchip${picked.has(p.n) ? ' on' : ''}" data-p="${p.n}">${p.n}</button>`).join('');
 
-  openSheet(`<h3>${existing ? '编辑自建任务' : '新建任务'}</h3>
-    <div class="field"><label>任务名称</label><input id="tk-name" value="${esc(existing ? existing.name : '')}" placeholder="如：交英语作业 / 图书馆自习"></div>
+  openSheet(`<h3>${existing ? '编辑课程' : '新建课程'}</h3>
+    <div class="field"><label>课程名称</label><input id="tk-name" value="${esc(existing ? existing.name : '')}" placeholder="如：线性代数 / 图书馆自习"></div>
     <div class="field"><label>地点（可留空）</label><input id="tk-room" value="${esc(existing ? (existing.room || '') : '')}" placeholder="如：图书馆3楼"></div>
     <div class="field"><label>星期</label><select id="tk-day">${dayOpts}</select></div>
     <div class="field"><label>节次（可跨节多选）</label>
@@ -374,20 +407,20 @@ function openTaskEditor(editId) {
   const delBtn = $('#tk-del');
   if (delBtn) {
     delBtn.onclick = () => {
-      if (!confirm(`删除任务「${existing.name}」？`)) return;
+      if (!confirm(`删除「${existing.name}」？`)) return;
       if (existing.examTaskId) {
         if (!Array.isArray(data.deletedExamTasks)) data.deletedExamTasks = [];
         if (data.deletedExamTasks.indexOf(existing.examTaskId) < 0) data.deletedExamTasks.push(existing.examTaskId);
       }
       data.courses = data.courses.filter(x => x.id !== existing.id);
-      save(); closeSheet(); refresh(); toast('已删除任务');
+      save(); closeSheet(); refresh(); toast('已删除');
     };
   }
 
   $('#tk-cancel').onclick = closeSheet;
   $('#tk-save').onclick = () => {
     const name = $('#tk-name').value.trim();
-    if (!name) { toast('请填写任务名称'); return; }
+    if (!name) { toast('请填写课程名称'); return; }
     const arr = Array.from(picked).sort((a, b) => a - b);
     if (!arr.length) { toast('请至少选一个节次'); return; }
     const day = +$('#tk-day').value;
@@ -462,7 +495,7 @@ function openEventEditor(id) {
       <div class="field"><label>开始时间（留空为全天）</label><input id="ev-start" type="time" value="${esc(e.start || '')}"></div>
       <div class="field"><label>结束时间</label><input id="ev-end" type="time" value="${esc(e.end || '')}"></div>
     </div>
-    <div class="field"><label>地点 / 备注</label><input id="ev-note" value="${esc(e.note || '')}" placeholder="如：德润楼302（开启联动后会显示在周课表）"></div>
+    <div class="field"><label>地点 / 备注</label><input id="ev-note" value="${esc(e.note || '')}" placeholder="如：德润楼302"></div>
     <div class="sheet-actions">
       ${existing ? '<button class="btn danger" id="ev-del-in">删除</button>' : ''}
       <button class="btn" id="ev-cancel">取消</button>
@@ -504,8 +537,8 @@ function openPeriodsEditor() {
       <span class="muted">–</span>
       <div class="field" style="margin:0"><input type="time" class="pe-e" data-idx="${idx}" value="${esc(p.e)}" style="height:36px"></div>
     </div>`).join('');
-  openSheet(`<h3>作息时间表</h3>
-    <div class="muted" style="margin:-4px 0 10px">门户导入时可自动校准，也可在此手动微调冬/夏令时上下课时间</div>
+  openSheet(`<h3>每节课上下课时间</h3>
+    <div class="muted" style="margin:-4px 0 10px">同步学校课表时会自动匹配学校作息，你也可以在这里手动微调</div>
     <div style="max-height:48vh;overflow-y:auto;padding-right:2px">${rows}</div>
     <div class="sheet-actions">
       <button class="btn" id="pe-reset">恢复默认</button>
@@ -529,6 +562,7 @@ function openPeriodsEditor() {
 
 /* ---------- 示例数据加载（方便电脑或空课表直接体验全部新特性） ---------- */
 function loadDemoExperienceData() {
+  if (typeof closeStartupLoginModal === 'function') closeStartupLoginModal(true);
   const mon = mondayOf(new Date());
   const dTue = ymd(addDays(mon, 1));
   const dWed = ymd(addDays(mon, 2));
@@ -626,7 +660,7 @@ function importData() {
       d.examUpdatedAt = d.examUpdatedAt || '';
       d.prefs = Object.assign({}, DEFAULT_PREFS, d.prefs || {});
       data = d; save(); closeSheet(); refresh(); toast('备份恢复成功');
-    } catch (e) { toast('JSON 解析失败，请检查内容'); }
+    } catch (e) { toast('备份内容格式不正确，请确认粘贴的是之前导出的完整备份内容'); }
   };
 }
 
@@ -662,15 +696,29 @@ function openDiagnostics() {
   };
 }
 
-/* ---------- 设置中心（含五项进阶功能的独立开关） ---------- */
+/* ---------- 设置中心（最顶端设置唯一大按钮登录窗口，不展示任何用户信息） ---------- */
 function renderSettings() {
+  if (typeof syncCheckinStateFromNative === 'function') syncCheckinStateFromNative();
   const prefs = Object.assign({}, DEFAULT_PREFS, data.prefs || {});
   const byDay = {};
   data.courses.forEach(c => { (byDay[c.day] = byDay[c.day] || []).push(c); });
   const courseCount = data.courses.filter(c => !c.custom).length;
   const taskCount = data.courses.filter(c => c.custom).length;
+  const hasEverLogged = !!(typeof checkinUi !== 'undefined' && checkinUi.state && (checkinUi.state.everLogged || checkinUi.state.loggedIn))
+    || data.courses.some(c => !c.custom && !c.manual);
 
-  let html = `<div class="section-label">我的课表</div>
+  let html = `<button type="button" class="settings-login-bigbtn" id="btn-settings-top-login">
+    <div class="slb-icon">
+      <svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.6-3 8.4-7 9.5-4-1.1-7-4.9-7-9.5V6l7-3z"/><path d="M9 12.2l2.1 2.1 4-4.2"/></svg>
+    </div>
+    <div class="slb-body">
+      <div class="slb-title">${hasEverLogged ? '重新登录学校账号' : '登录学校统一身份认证'}</div>
+      <div class="slb-sub">登录一次即可自动同步课表、考试安排与平安打卡</div>
+    </div>
+    <span class="slb-arrow">›</span>
+  </button>
+
+  <div class="section-label" style="margin-top:4px">我的课表</div>
   <div class="card" style="display:flex;gap:14px">
     <div style="flex:1"><div class="muted">正课</div><div style="font-size:20px;font-weight:700">${courseCount}</div></div>
     <div style="flex:1"><div class="muted">自建任务</div><div style="font-size:20px;font-weight:700">${taskCount}</div></div>
@@ -684,37 +732,19 @@ function renderSettings() {
     if (!ds.length) return;
     ds.sort();
     const fmt = x => x.slice(5).replace('-', '/');
-    html += `<div class="muted" style="margin:-2px 2px 12px">已导入门户课表范围：${fmt(ds[0])} – ${fmt(ds[ds.length - 1])}，共 ${ds.length} 节课</div>`;
+    html += `<div class="muted" style="margin:-2px 2px 12px">已同步课表范围：${fmt(ds[0])} – ${fmt(ds[ds.length - 1])}，共 ${ds.length} 节课</div>`;
   })();
-
-  html += `<div class="section-label">从学校门户同步（与平安打卡共享统一认证）</div>
-  <div class="list">
-    <button class="list-item" id="btn-portal">
-      <div class="li-main">
-        <div class="li-title">同步门户课表（${prefs.silentRefresh ? '已登录时静默刷新' : '打开网页导入'}）</div>
-        <div class="li-sub">${typeof window.Android !== 'undefined' ? '自动保留自建任务、检测调课，并顺带打通「平安打卡」免密续期' : '需要在安装版 App 内使用'}</div>
-      </div>
-      <span class="li-arrow">›</span>
-    </button>
-    <button class="list-item" id="btn-portal-web">
-      <div class="li-main">
-        <div class="li-title">打开门户登录网页</div>
-        <div class="li-sub">首次登录、切换账号或登录态过期时手动进入</div>
-      </div>
-      <span class="li-arrow">›</span>
-    </button>
-  </div>`;
 
   const remOpts = [
     { v: 0, t: '关闭' }, { v: 10, t: '10分钟' }, { v: 15, t: '15分钟' }, { v: 20, t: '20分钟' }, { v: 30, t: '30分钟' }
   ];
-  html += `<div class="section-label">进阶功能与体验开关（可自由启停）</div>
+  html += `<div class="section-label">提醒与上课时间</div>
   <div class="list">
     <div class="list-item" style="flex-direction:column;align-items:stretch;gap:8px">
       <div style="display:flex;justify-content:space-between;align-items:center">
         <div>
-          <div class="li-title">① 课前本地通知提醒</div>
-          <div class="li-sub">用系统精准闹钟提前推送教室与节次，零后台常驻耗电</div>
+          <div class="li-title">上课前发通知提醒</div>
+          <div class="li-sub">按所选时间提前发手机通知，提醒下节课的教室与节次</div>
         </div>
         ${typeof window.Android !== 'undefined' ? '<button class="chip sm" id="btn-test-remind" style="flex:0 0 auto;white-space:nowrap">测试通知</button>' : ''}
       </div>
@@ -723,99 +753,19 @@ function renderSettings() {
       </div>
     </div>
     ${+prefs.reminderMins > 0 ? `<button class="list-item" data-pref-toggle="reminderCustom">
-      <div class="li-main"><div class="li-title">自建任务也触发课前提醒</div><div class="li-sub">未完成的自建任务按相同提前量提醒</div></div>
+      <div class="li-main"><div class="li-title">考试与自建任务也提醒</div><div class="li-sub">未完成的考试和自建任务同样提前发手机通知</div></div>
       <span class="switch ${prefs.reminderCustom ? 'on' : ''}"></span>
     </button>` : ''}
-    <button class="list-item" data-pref-toggle="silentRefresh">
-      <div class="li-main">
-        <div class="li-title">② 无感静默刷新与调课对比</div>
-        <div class="li-sub">登录未过期时后台拉取课表并列出增删调课，免弹网页</div>
-      </div>
-      <span class="switch ${prefs.silentRefresh ? 'on' : ''}"></span>
-    </button>
-    <button class="list-item" data-pref-toggle="agendaInGrid">
-      <div class="li-main">
-        <div class="li-title">③ 将带时间的「日程」显示在周课表</div>
-        <div class="li-sub">自动换算节次并以「日程」角标混排到周视图与小组件</div>
-      </div>
-      <span class="switch ${prefs.agendaInGrid ? 'on' : ''}"></span>
-    </button>
-    <button class="list-item" data-pref-toggle="examInGrid">
-      <div class="li-main">
-        <div class="li-title">将教务「考试信息」自动添加为主课表自建任务</div>
-        <div class="li-sub">按考试时间自动换算节次生成单周自建任务，支持标记完成、改色编辑与上滑任务面板查看</div>
-      </div>
-      <span class="switch ${prefs.examInGrid !== false ? 'on' : ''}"></span>
-    </button>
-    <button class="list-item" data-pref-toggle="autoSyncPeriods">
-      <div class="li-main">
-        <div class="li-title">⑤ 导入时自动同步门户作息时间</div>
-        <div class="li-sub">读取门户 getSection 接口自动适配冬/夏令时</div>
-      </div>
-      <span class="switch ${prefs.autoSyncPeriods ? 'on' : ''}"></span>
-    </button>
     <button class="list-item" id="btn-periods">
-      <div class="li-main"><div class="li-title">查看 / 手动微调第 1–10 节作息表</div><div class="li-sub">当前首节 ${data.periods[0].s} · 末节 ${data.periods[data.periods.length - 1].e}</div></div>
+      <div class="li-main"><div class="li-title">每节课上下课时间</div><div class="li-sub">同步课表时自动匹配学校时间，也可点此手动微调（${data.periods[0].s} – ${data.periods[data.periods.length - 1].e}）</div></div>
       <span class="li-arrow">›</span>
     </button>
-  </div>`;
-
-  const wThemes = [
-    { k: 'light', t: '浅色白卡' }, { k: 'dark', t: '深色护眼' }, { k: 'follow', t: '跟随系统' }
-  ];
-  const wAlphas = [100, 85, 70, 55];
-  html += `<div class="section-label">④ 桌面小组件（2×3 整周课表）</div>
-  <div class="list">
-    <div class="list-item" style="flex-direction:column;align-items:stretch;gap:8px">
-      <div class="li-main"><div class="li-title">小组件配色模式</div><div class="li-sub">切换后桌面上的小组件会立即重绘生效</div></div>
-      <div class="chips">
-        ${wThemes.map(x => `<button class="chip sm ${prefs.widgetTheme === x.k ? 'on' : ''}" data-wtheme="${x.k}">${x.t}</button>`).join('')}
-      </div>
-    </div>
-    <div class="list-item" style="flex-direction:column;align-items:stretch;gap:8px">
-      <div class="li-main"><div class="li-title">小组件背景不透明度</div><div class="li-sub">调低可透出手机桌面壁纸</div></div>
-      <div class="chips">
-        ${wAlphas.map(a => `<button class="chip sm ${+prefs.widgetAlpha === a ? 'on' : ''}" data-walpha="${a}">${a}%</button>`).join('')}
-      </div>
-    </div>
-    <button class="list-item" id="btn-widget">
-      <div class="li-main"><div class="li-title">如何添加「绘课表」桌面小组件</div>
-      <div class="li-sub">2×3 整周高清缩略课表 · 每日零点与开机自动刷新</div></div>
-      <span class="li-arrow">›</span>
-    </button>
-  </div>`;
-
-  html += `<div class="section-label">课程与任务管理</div>
-  <div class="list">`;
-  let hasAnyCourse = false;
-  for (let d = 1; d <= 7; d++) {
-    const list = (byDay[d] || []).sort((a, b) => a.start - b.start);
-    if (!list.length) continue;
-    hasAnyCourse = true;
-    html += `<div class="list-item" style="background:var(--field);padding:7px 14px;pointer-events:none"><div class="li-title" style="font-size:12px;color:var(--sub)">周${WEEK_CN[d - 1]}</div></div>`;
-    html += list.map(c => {
-      const r = periodRange(c.start, c.span);
-      return `<button class="list-item" data-course-manage="${c.id}">
-        <span class="dot" style="--h:${courseHue(c)}"></span>
-        <div class="li-main"><div class="li-title">${esc(c.name)}</div>
-        <div class="li-sub">${c.custom ? '任务 · ' : (c.manual ? '手动 · ' : '')}${r.s}–${r.e}${c.room ? ' · ' + esc(c.room) : ''}${c.dates && c.dates.length ? ' · ' + c.dates.length + ' 次' : ' · 每周'}</div></div>
-        <span class="li-arrow">›</span>
-      </button>`;
-    }).join('');
-  }
-  if (!hasAnyCourse) {
-    html += `<div class="list-item" style="color:var(--sub);font-size:13px">暂无课程，可从上方门户导入或下方手动添加</div>`;
-  }
-  html += `</div>
-  <div style="display:flex;gap:8px;margin-top:10px">
-    <button class="btn" id="course-add">+ 手动加课</button>
-    <button class="btn" id="task-add-in-settings">+ 新建自建任务</button>
   </div>`;
 
   html += `<div class="section-label">应用外观</div>
   <div class="list">
     <div class="list-item" style="flex-wrap:wrap;gap:8px">
-      <div class="li-main"><div class="li-title">App 主题</div><div class="li-sub">跟随系统 / 浅色 / 深色</div></div>
+      <div class="li-main"><div class="li-title">深浅色模式</div><div class="li-sub">可跟随手机系统深色模式自动切换</div></div>
       <div class="chips" id="theme-chips">
         <button class="chip sm ${state.theme === 'auto' ? 'on' : ''}" data-theme="auto">跟随系统</button>
         <button class="chip sm ${state.theme === 'light' ? 'on' : ''}" data-theme="light">浅色</button>
@@ -824,20 +774,92 @@ function renderSettings() {
     </div>
   </div>`;
 
-  html += `<div class="section-label">日历导出与备份</div>
+  const wThemes = [
+    { k: 'light', t: '浅色白卡' }, { k: 'dark', t: '深色护眼' }, { k: 'follow', t: '跟随系统' }
+  ];
+  const wAlphas = [100, 85, 70, 55];
+  html += `<div class="section-label">桌面小组件（2×3 整周课表）</div>
   <div class="list">
-    <button class="list-item" id="btn-export-ics"><div class="li-main"><div class="li-title">导出 .ics 日历文件</div><div class="li-sub">一键导入小米系统日历、Apple 日历或手环提醒</div></div><span class="li-arrow">›</span></button>
-    <button class="list-item" id="btn-export"><div class="li-main"><div class="li-title">导出 JSON 备份</div><div class="li-sub">完整备份课程、自建任务、日程与偏好设置</div></div><span class="li-arrow">›</span></button>
-    <button class="list-item" id="btn-import"><div class="li-main"><div class="li-title">导入 JSON 备份</div><div class="li-sub">从备份文本恢复</div></div><span class="li-arrow">›</span></button>
-    <button class="list-item" id="btn-load-demo"><div class="li-main"><div class="li-title">加载示例课表与日程（体验用）</div><div class="li-sub">快速填入测试课程、重叠任务与讲座日程以体验新功能</div></div><span class="li-arrow">›</span></button>
-    <button class="list-item" id="btn-reset"><div class="li-main"><div class="li-title" style="color:var(--danger)">清空全部数据</div><div class="li-sub">删除所有课程、任务与日程，恢复初始空状态</div></div><span class="li-arrow">›</span></button>
+    <div class="list-item" style="flex-direction:column;align-items:stretch;gap:8px">
+      <div class="li-main"><div class="li-title">小组件配色</div><div class="li-sub">切换后手机桌面上的课表小组件立即变色</div></div>
+      <div class="chips">
+        ${wThemes.map(x => `<button class="chip sm ${prefs.widgetTheme === x.k ? 'on' : ''}" data-wtheme="${x.k}">${x.t}</button>`).join('')}
+      </div>
+    </div>
+    <div class="list-item" style="flex-direction:column;align-items:stretch;gap:8px">
+      <div class="li-main"><div class="li-title">小组件背景不透明度</div><div class="li-sub">数值越低越透明，能透出手机桌面壁纸</div></div>
+      <div class="chips">
+        ${wAlphas.map(a => `<button class="chip sm ${+prefs.widgetAlpha === a ? 'on' : ''}" data-walpha="${a}">${a}%</button>`).join('')}
+      </div>
+    </div>
+    <button class="list-item" id="btn-widget">
+      <div class="li-main"><div class="li-title">如何把课表放到手机桌面</div>
+      <div class="li-sub">查看添加 2×3 整周课表桌面小组件的步骤</div></div>
+      <span class="li-arrow">›</span>
+    </button>
   </div>`;
 
-  html += `<div class="section-label">诊断与关于</div>
+  const orderedEntries = [];
+  for (let d = 1; d <= 7; d++) {
+    const list = (byDay[d] || []).slice().sort((a, b) => a.start - b.start);
+    list.forEach(c => orderedEntries.push({ day: d, c }));
+  }
+  const totalMgrCount = orderedEntries.length;
+  const FOLD_LIMIT = 3;
+  const canFoldMgr = totalMgrCount > FOLD_LIMIT;
+  const mgrOpen = canFoldMgr && !!state.courseMgrOpen;
+  const shownEntries = (!canFoldMgr || mgrOpen) ? orderedEntries : orderedEntries.slice(0, FOLD_LIMIT);
+  const hiddenMgrCount = Math.max(0, totalMgrCount - shownEntries.length);
+
+  html += `<div class="section-label" style="display:flex;justify-content:space-between;align-items:center">
+    <span>课程与任务管理${totalMgrCount ? `（共 ${totalMgrCount} 项）` : ''}</span>
+    ${mgrOpen ? '<button type="button" id="btn-course-mgr-top" style="color:var(--accent);font-size:12px;font-weight:500">收起 ▴</button>' : ''}
+  </div>
+  <div class="list">`;
+  if (!totalMgrCount) {
+    html += `<div class="list-item" style="color:var(--sub);font-size:13px">暂无课程，可从最顶端登录导入或点下方按钮手动添加</div>`;
+  } else {
+    let lastDay = -1;
+    shownEntries.forEach(({ day, c }) => {
+      if (day !== lastDay) {
+        lastDay = day;
+        html += `<div class="list-item" style="background:var(--field);padding:7px 14px;pointer-events:none"><div class="li-title" style="font-size:12px;color:var(--sub)">周${WEEK_CN[day - 1]}</div></div>`;
+      }
+      const r = periodRange(c.start, c.span);
+      html += `<button type="button" class="list-item" data-course-manage="${c.id}">
+        <span class="dot" style="--h:${courseHue(c)}"></span>
+        <div class="li-main"><div class="li-title">${esc(c.name)}</div>
+        <div class="li-sub">${c.custom ? '任务 · ' : (c.manual ? '手动 · ' : '')}${r.s}–${r.e}${c.room ? ' · ' + esc(c.room) : ''}${c.dates && c.dates.length ? ' · ' + c.dates.length + ' 次' : ' · 每周'}</div></div>
+        <span class="li-arrow">›</span>
+      </button>`;
+    });
+    if (canFoldMgr) {
+      html += `<button type="button" class="ck-drawer-handle" id="btn-course-mgr-drawer">
+        <span>${mgrOpen ? '收起列表（仅显示前 3 项）' : `展开其余 ${hiddenMgrCount} 项课程与任务`}</span>
+        <i class="ck-caret">${mgrOpen ? '▴' : '▾'}</i>
+      </button>`;
+    }
+  }
+  html += `</div>
+  <div style="display:flex;gap:8px;margin-top:10px">
+    <button class="btn" id="course-add">+ 手动加课</button>
+    <button class="btn" id="task-add-in-settings">+ 新建自建任务</button>
+  </div>`;
+
+  html += `<div class="section-label">日历导出与备份</div>
+  <div class="list">
+    <button class="list-item" id="btn-export-ics"><div class="li-main"><div class="li-title">导出到手机系统日历（.ics）</div><div class="li-sub">生成日历文件，可导入系统自带日历或手环提醒</div></div><span class="li-arrow">›</span></button>
+    <button class="list-item" id="btn-export"><div class="li-main"><div class="li-title">导出备份文件（JSON）</div><div class="li-sub">把当前所有课程、任务和日程保存为备份文件</div></div><span class="li-arrow">›</span></button>
+    <button class="list-item" id="btn-import"><div class="li-main"><div class="li-title">恢复备份（JSON）</div><div class="li-sub">粘贴之前导出的备份内容恢复数据</div></div><span class="li-arrow">›</span></button>
+    <button class="list-item" id="btn-load-demo"><div class="li-main"><div class="li-title">载入示例课表（体验用）</div><div class="li-sub">填入测试用的课程、考试和重叠任务看看效果</div></div><span class="li-arrow">›</span></button>
+    <button class="list-item" id="btn-reset"><div class="li-main"><div class="li-title" style="color:var(--danger)">清空全部数据</div><div class="li-sub">删除本机保存的所有课程、考试、任务与日程</div></div><span class="li-arrow">›</span></button>
+  </div>`;
+
+  html += `<div class="section-label">问题排查与关于</div>
   <div class="list" style="margin-bottom:10px">
     <button class="list-item" id="btn-diag">
-      <div class="li-main"><div class="li-title">查看诊断日志</div>
-      <div class="li-sub">查看前端与原生运行状态，排查同步问题</div></div>
+      <div class="li-main"><div class="li-title">运行日志（反馈问题用）</div>
+      <div class="li-sub">遇到异常时可在此复制运行日志发给开发者排查</div></div>
       <span class="li-arrow">›</span>
     </button>
   </div>

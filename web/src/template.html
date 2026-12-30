@@ -23,7 +23,7 @@
     </div>
     <div class="appbar-actions">
       <button class="appbar-btn hidden" id="btnThisWeek">本周</button>
-      <button class="appbar-btn hidden" id="btnImportTop" style="color:var(--accent);border-color:var(--accent)">导入/刷新</button>
+      <button class="appbar-btn hidden" id="btnImportTop" style="color:var(--accent);border-color:var(--accent)">刷新</button>
       <button class="appbar-btn hidden" id="btnCheckinLog">运行日志</button>
       <button class="appbar-btn" id="btnNewTask">新建</button>
     </div>
@@ -86,6 +86,18 @@
 <div id="sheet" role="dialog"><div class="grip"></div><div id="sheetBody"></div></div>
 <div id="ckErrMask" class="ck-modal-mask">
   <div id="ckErrModal" class="ck-modal" role="alertdialog" aria-modal="true"></div>
+</div>
+<div id="startupLoginMask" class="startup-mask">
+  <div id="startupLoginCard" class="startup-card" role="dialog" aria-modal="true">
+    <div class="startup-badge">
+      <svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.6-3 8.4-7 9.5-4-1.1-7-4.9-7-9.5V6l7-3z"/><path d="M9 12.2l2.1 2.1 4-4.2"/></svg>
+    </div>
+    <div class="startup-title">登录学校统一身份认证</div>
+    <div class="startup-desc">登录一次即可自动导入本学期课表、同步教务考试安排，并绑定平安打卡账号（可在「平安打卡」页一键开启每晚自动打卡）。</div>
+    <div class="startup-note">所有数据仅保存在手机本地 · 之后也可在「设置」最顶端随时登录</div>
+    <button type="button" class="startup-btn-primary" id="btn-startup-login">立即登录</button>
+    <button type="button" class="startup-btn-skip" id="btn-startup-skip">暂不登录，直接进入</button>
+  </div>
 </div>
 <div id="toast"></div>
 

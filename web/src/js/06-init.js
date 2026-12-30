@@ -1,4 +1,22 @@
-/* ================= 06. 全局事件路由、主题联动与启动入口 ================= */
+/* ================= 06. 全局事件路由、主题联动与初次启动登录入口 ================= */
+const INIT_LOGIN_FLAG = 'hkb-init-login-v13';
+
+function openStartupLoginModal() {
+  const mask = $('#startupLoginMask');
+  if (mask) mask.classList.add('show');
+}
+
+function closeStartupLoginModal(markDone) {
+  if (markDone) {
+    try {
+      localStorage.setItem(INIT_LOGIN_FLAG, '1');
+      localStorage.setItem('hkb-init-login-done', '1');
+    } catch (e) {}
+  }
+  const mask = $('#startupLoginMask');
+  if (mask) mask.classList.remove('show');
+}
+
 function refresh() {
   setTimeout(() => { if (window.__syncBar) window.__syncBar(); }, 0);
   if (state.tab === 'week') renderWeek();
@@ -9,6 +27,7 @@ function refresh() {
 }
 
 function switchTab(tab) {
+  if (tab !== 'settings') state.courseMgrOpen = false;
   state.tab = tab;
   $$('#tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + tab));
@@ -16,7 +35,8 @@ function switchTab(tab) {
   if (tab !== 'week') {
     $('#barTitle').textContent = titles[tab] || '绘课表';
     if (tab === 'checkin') {
-      $('#barSub').textContent = '与课表共享统一身份认证 · 夜间自动打卡';
+      $('#barSub').textContent = '与课表共用学校登录 · 每晚自动打卡';
+      if (typeof resetCheckinDrawerDefault === 'function') resetCheckinDrawerDefault();
     } else if (tab === 'agenda' && typeof updateAgendaHeaderSub === 'function') {
       updateAgendaHeaderSub();
     } else {
@@ -56,7 +76,7 @@ const _ckMask = $('#ckErrMask');
 if (_ckMask) _ckMask.addEventListener('click', e => { if (e.target === _ckMask) closeCheckinErrorModal(); });
 $$('#tabbar button').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
 $('#btnThisWeek').addEventListener('click', () => { state.weekOffset = 0; renderWeek(); });
-$('#btnNewTask').addEventListener('click', () => openTaskEditor(null));
+$('#btnNewTask').addEventListener('click', () => openNewCreateChooser());
 
 document.addEventListener('click', ev => {
   // 1) 打勾按钮优先处理（阻止冒泡进详情）
@@ -82,43 +102,40 @@ document.addEventListener('click', ev => {
     '[data-pref-toggle]', '[data-remind-min]', '[data-wtheme]', '[data-walpha]',
     '[data-week]', '[data-gedit]', '[data-gdel]', '[data-gdone]',
     '[data-gev-edit]', '[data-gev-del]', '[data-gev-done]', '[data-tdetail]',
-    '[data-exam-detail]', '#today-go-exams',
-    '#btn-sync-exams', '#btn-open-exam-web', '#btn-toggle-examgrid',
+    '[data-tevdetail]', '[data-tgroup]',
+    '[data-exam-detail]',
+    '#btn-sync-exams',
     '[data-ck-toggle]', '[data-ck-rec-err]', '#ck-hero-err',
+    '#ck-master-toggle', '#ck-drawer-btn',
     '#btnCheckinLog', '#ck-open-logs', '#ck-run-now', '#ck-query-now',
-    '#ck-auth-unified', '#ck-auth-reuse', '#ck-auth-sms', '#ck-auth-logout',
-    '#ck-battery', '#ck-app-settings',
-    '#ev-add', '#btn-toggle-aggrid', '#course-add', '#task-add-in-settings',
+    '#ck-notif', '#ck-battery', '#ck-exact-alarm', '#ck-app-settings',
+    '#btn-settings-top-login', '#btn-startup-login', '#btn-startup-skip',
+    '#btn-course-mgr-drawer', '#btn-course-mgr-top',
+    '#ev-add', '#course-add', '#task-add-in-settings',
     '#btn-export', '#btn-export-ics', '#btn-import', '#btn-load-demo', '#btn-reset',
-    '#btn-portal', '#btn-portal-web', '#btn-periods', '#btn-test-remind',
-    '#empty-import', '#empty-add', '#empty-demo', '#btn-diag', '#btn-widget', '#barTitleWrap'
+    '#btn-periods', '#btn-test-remind',
+    '#empty-go-settings', '#empty-add', '#empty-demo', '#btn-diag', '#btn-widget', '#barTitleWrap'
   ].join(','));
   if (!t) return;
 
-  // 日程页「我的考试」分区路由处理
-  if (t.id === 'today-go-exams') {
-    switchTab('agenda');
-    setTimeout(() => {
-      const sec = $('#my-exams-sec');
-      if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 40);
+  // 全局唯一登录入口：初次启动弹窗与设置最顶端大按钮
+  if (t.id === 'btn-startup-login') {
+    closeStartupLoginModal(true);
+    return openUnifiedLoginEntry();
+  }
+  if (t.id === 'btn-startup-skip') {
+    closeStartupLoginModal(true);
     return;
   }
+  if (t.id === 'btn-settings-top-login') {
+    return openUnifiedLoginEntry();
+  }
+
+  // 日程页「我的考试」分区路由处理
   if (t.dataset.examDetail) {
     return openExamDetail(t.dataset.examDetail);
   }
-  if (t.id === 'btn-sync-exams') return triggerExamSync(false);
-  if (t.id === 'btn-open-exam-web') return triggerExamSync(true);
-  if (t.id === 'btn-toggle-examgrid') {
-    data.prefs = Object.assign({}, DEFAULT_PREFS, data.prefs || {});
-    data.prefs.examInGrid = data.prefs.examInGrid === false;
-    const sr = syncExamsToCourseTasks({ forceRestore: data.prefs.examInGrid });
-    save(); refresh();
-    toast(data.prefs.examInGrid
-      ? `已将 ${sr.added + sr.updated} 场考试作为自建任务添加到主课表`
-      : '已从主课表移除自动生成的考试任务');
-    return;
-  }
+  if (t.id === 'btn-sync-exams') return triggerExamSync();
 
   // 平安打卡路由处理
   if (t.id === 'ck-hero-err') {
@@ -144,67 +161,87 @@ document.addEventListener('click', ev => {
   if (t.id === 'btnCheckinLog' || t.id === 'ck-open-logs') return openCheckinLogsSheet();
   if (t.id === 'ck-run-now') return triggerCheckinRunNow();
   if (t.id === 'ck-query-now') return triggerCheckinQuery(false);
-  if (t.id === 'ck-auth-unified') {
-    if (window.Android && window.Android.openUnifiedAuth) {
-      window.Android.openUnifiedAuth(data.courses.length === 0);
-    } else {
-      toast('统一身份认证登录需在 Android 安装版 App 内打开');
-    }
+  if (t.id === 'ck-drawer-btn') {
+    checkinUi.drawerOpen = !checkinUi.drawerOpen;
+    renderCheckin();
     return;
   }
-  if (t.id === 'ck-auth-reuse') {
-    if (window.Android && window.Android.trySilentBindCheckin) {
-      toast('正在检测并复用课表统一认证会话…');
-      window.Android.trySilentBindCheckin();
-    } else {
-      toast('请在 Android 安装版 App 内使用');
+  if (t.id === 'ck-master-toggle') {
+    const m = checkinMasterInfo(checkinUi.state);
+    if (m.isMixed) {
+      checkinUi.drawerOpen = true;
+      renderCheckin();
+      toast('已单独调整过子开关；把下方 3 个开关全部打开或全部关闭即可恢复总开关', 2600);
+      return;
     }
-    return;
-  }
-  if (t.id === 'ck-auth-sms') return openCheckinSmsSheet();
-  if (t.id === 'ck-auth-logout') {
-    if (!confirm('确定解除平安打卡账号绑定并关闭自动打卡闹钟吗？（已导入的课表不受影响）')) return;
-    if (window.Android && window.Android.checkinLogout) {
-      const raw = window.Android.checkinLogout();
+    const nextVal = !m.allOn;
+    if (window.Android && window.Android.setCheckinMaster) {
+      const raw = window.Android.setCheckinMaster(nextVal);
       if (raw) Object.assign(checkinUi.state, JSON.parse(raw));
     } else {
-      checkinUi.state.loggedIn = false;
+      checkinUi.state.auto = nextVal;
+      checkinUi.state.recheck = nextVal;
+      checkinUi.state.keepalive = nextVal;
     }
     renderCheckin();
-    toast('已解除平安打卡绑定');
+    toast(nextVal ? '已开启自动打卡总开关' : '已关闭自动打卡总开关');
     return;
   }
   if (t.dataset.ckToggle) {
     const k = t.dataset.ckToggle;
-    const nextVal = !checkinUi.state[k];
+    const curVal = !!checkinUi.state[k];
+    const nextVal = !curVal;
     if (window.Android && window.Android.setCheckinPref) {
       const raw = window.Android.setCheckinPref(k, nextVal);
       if (raw) Object.assign(checkinUi.state, JSON.parse(raw));
     } else {
       checkinUi.state[k] = nextVal;
     }
+    const afterM = checkinMasterInfo(checkinUi.state);
+    if (afterM.isMixed) {
+      checkinUi.drawerOpen = true;
+    }
     renderCheckin();
     const names = {
-      auto: '每日自动打卡',
-      recheck: '22:35 终局复核',
-      heartbeat: '后台 15 分钟诊断心跳',
-      exitWarn: '退出界面提醒通知'
+      auto: '每晚自动打卡',
+      recheck: '22:35 打卡结果通知',
+      keepalive: '自动延长登录有效期'
     };
-    toast((names[k] || '设置') + '已' + (nextVal ? '开启' : '关闭'));
+    if (!afterM.isMixed) {
+      toast((names[k] || '设置') + '已' + (nextVal ? '开启' : '关闭') + '（总开关已恢复可用）');
+    } else {
+      toast((names[k] || '设置') + '已' + (nextVal ? '开启' : '关闭'));
+    }
+    return;
+  }
+  if (t.id === 'ck-notif') {
+    if (window.Android && window.Android.requestCheckinNotificationPerm) {
+      window.Android.requestCheckinNotificationPerm();
+    } else {
+      toast('通知权限需在手机安装版 App 内开启');
+    }
+    return;
+  }
+  if (t.id === 'ck-exact-alarm') {
+    if (window.Android && window.Android.requestExactAlarmPerm) {
+      window.Android.requestExactAlarmPerm();
+    } else {
+      toast('闹钟权限需在手机安装版 App 内开启');
+    }
     return;
   }
   if (t.id === 'ck-battery') {
     if (window.Android && window.Android.requestBatteryWhitelist) {
       if (checkinUi.state.batteryWhitelisted) {
-        openSheet(`<h3>电池优化白名单已开启</h3>
-          <div class="card muted" style="font-size:12.5px;line-height:1.75">
-            当前已处于系统<b>「无限制 / 忽略电池优化」</b>白名单中。<br>
-            · <b>核心作用</b>：解除手机息屏深度休眠（Doze）下的后台断网限制，确保夜间 21:05 闹钟唤醒瞬间能正常发出打卡请求；<br>
-            · <b>耗电影响</b>：仅在闹钟唤醒的数秒内联网，平时零后台常驻、不增加额外耗电。<br>
-            （Android 系统规定应用无法自行关闭白名单，如需关闭可前往系统设置修改）
+        openSheet(`<h3>锁屏后台联网权限已开启</h3>
+          <div class="card muted" style="font-size:13px;line-height:1.75">
+            手机已允许绘课表在锁屏休眠后临时联网完成打卡。<br>
+            · <b>有什么用</b>：手机熄屏一段时间后会默认切断后台应用网络，开启后晚上 21:05 闹钟响起时才能正常发出打卡请求；<br>
+            · <b>费不费电</b>：只在定时打卡唤醒的几秒钟里联网，平时不在后台常驻，几乎不费电。<br>
+            （安卓系统规定应用无法自己取消该权限，如需关闭可前往手机系统设置修改）
           </div>
           <div class="sheet-actions">
-            <button class="btn" id="bw-settings">前往系统设置</button>
+            <button class="btn" id="bw-settings">打开系统设置</button>
             <button class="btn primary" id="bw-ok">保持开启</button>
           </div>`);
         setTimeout(() => {
@@ -216,27 +253,27 @@ document.addEventListener('click', ev => {
         window.Android.requestBatteryWhitelist();
       }
     } else {
-      toast('电池优化白名单需在 Android 安装版 App 内申请');
+      toast('该系统权限需在手机安装版 App 内开启');
     }
     return;
   }
   if (t.id === 'ck-app-settings') {
-    if (window.Android && window.Android.openAppSettings) {
+    if (window.Android && window.Android.openAutoStartSettings) {
+      window.Android.openAutoStartSettings();
+    } else if (window.Android && window.Android.openAppSettings) {
       window.Android.openAppSettings();
     } else {
-      toast('系统应用设置需在 Android 安装版 App 内打开');
+      toast('系统应用设置需在手机安装版 App 内打开');
     }
     return;
   }
 
-  if (t.id === 'ev-add') return openEventEditor(null);
-  if (t.id === 'btn-toggle-aggrid') {
-    data.prefs = Object.assign({}, DEFAULT_PREFS, data.prefs || {});
-    data.prefs.agendaInGrid = !data.prefs.agendaInGrid;
-    save(); refresh();
-    toast(data.prefs.agendaInGrid ? '已开启：带时间日程同步显示在周课表' : '已关闭日程周表联动');
+  if (t.id === 'btn-course-mgr-drawer' || t.id === 'btn-course-mgr-top') {
+    state.courseMgrOpen = !state.courseMgrOpen;
+    renderSettings();
     return;
   }
+  if (t.id === 'ev-add') return openEventEditor(null);
   if (t.id === 'course-add') return openCourseEditor(null);
   if (t.id === 'task-add-in-settings') return openTaskEditor(null);
   if (t.dataset.evEdit) return openEventEditor(t.dataset.evEdit);
@@ -258,7 +295,6 @@ document.addEventListener('click', ev => {
     const k = t.dataset.prefToggle;
     data.prefs = Object.assign({}, DEFAULT_PREFS, data.prefs || {});
     data.prefs[k] = !data.prefs[k];
-    if (k === 'examInGrid') syncExamsToCourseTasks({ forceRestore: data.prefs.examInGrid });
     save(); renderSettings();
     toast('设置已更新');
     return;
@@ -294,6 +330,16 @@ document.addEventListener('click', ev => {
     if (window.__lastSheetDrag && Date.now() - window.__lastSheetDrag < 300) return;
     if (taskSheetOpen) closeTaskSheet();
     return openCourseDetail(t.dataset.tdetail, t.dataset.tdate);
+  }
+  if (t.dataset.tevdetail) {
+    if (window.__lastSheetDrag && Date.now() - window.__lastSheetDrag < 300) return;
+    if (taskSheetOpen) closeTaskSheet();
+    return openEventDetail(t.dataset.tevdetail, t.dataset.tdate);
+  }
+  if (t.dataset.tgroup) {
+    if (window.__lastSheetDrag && Date.now() - window.__lastSheetDrag < 300) return;
+    if (taskSheetOpen) closeTaskSheet();
+    try { return openGroupDetail(JSON.parse(t.dataset.tgroup)); } catch (e) { return; }
   }
 
   // 重叠组合抽屉动作
@@ -357,8 +403,7 @@ document.addEventListener('click', ev => {
   if (t.id === 'btn-periods') return openPeriodsEditor();
   if (t.id === 'btn-diag') return openDiagnostics();
   if (t.id === 'empty-add') return openCourseEditor(null);
-  if (t.id === 'empty-import' || t.id === 'btn-portal') return triggerPortalImport(false);
-  if (t.id === 'btn-portal-web') return triggerPortalImport(true);
+  if (t.id === 'empty-go-settings') return routeToSettingsForRelogin('请点击最顶端的登录按钮一键导入学校数据');
   if (t.id === 'empty-demo' || t.id === 'btn-load-demo') {
     if (data.courses.length && !confirm('加载示例数据将覆盖当前课表（可先导出备份），确定继续吗？')) return;
     return loadDemoExperienceData();
@@ -371,6 +416,16 @@ document.addEventListener('click', ev => {
     const keepPrefs = clone(data.prefs || DEFAULT_PREFS);
     data = clone(DEFAULT_DATA);
     data.prefs = keepPrefs;
+    try {
+      localStorage.removeItem(INIT_LOGIN_FLAG);
+      localStorage.removeItem('hkb-init-login-done');
+    } catch (e) {}
+    try {
+      if (window.Android && window.Android.resetCheckinSwitches) {
+        const raw = window.Android.resetCheckinSwitches();
+        if (raw) Object.assign(checkinUi.state, JSON.parse(raw));
+      }
+    } catch (e) {}
     save(); refresh(); toast('已清空全部数据');
   }
 });
@@ -380,6 +435,11 @@ window.__setInsets = function (t, b) {
   const r = document.documentElement;
   if (typeof t === 'number') r.style.setProperty('--inset-top', t + 'px');
   if (typeof b === 'number') r.style.setProperty('--inset-bottom', b + 'px');
+};
+
+window.__onUnifiedLoginComplete = function (raw) {
+  closeStartupLoginModal(true);
+  setTimeout(function () { handleUnifiedLoginComplete(raw); }, 25);
 };
 
 window.__importPortal = function (raw) {
@@ -399,12 +459,12 @@ window.__importExams = function (raw) {
 };
 
 window.__onSilentExamResult = function (raw) {
-  setTimeout(function () { applyImportedExams(raw, { silent: true, term: data.examTerm }); }, 20);
+  setTimeout(function () { applyImportedExams(raw, { silent: true }); }, 20);
 };
 
 window.__onNotifPermResult = function (granted) {
   if (!granted) {
-    toast('未授予通知权限，课前提醒可能无法弹出，请在系统设置中开启通知', 3000);
+    toast('尚未开启通知权限，提醒可能无法弹出，可在手机系统设置中开启绘课表通知', 3000);
   }
 };
 
@@ -418,7 +478,7 @@ window.__onNotifPermResult = function (granted) {
     if (state.theme === 'auto') setTheme('auto');
   });
   if (typeof window.Android !== 'undefined') $('#btnImportTop').classList.remove('hidden');
-  $('#btnImportTop').addEventListener('click', () => triggerPortalImport(false));
+  $('#btnImportTop').addEventListener('click', () => triggerPortalImport());
   window.addEventListener('error', function (e) {
     jsDiag('JS错误: ' + (e.message || '') + ' @' + String(e.filename || '').split('/').pop() + ':' + (e.lineno || 0));
   });
@@ -433,12 +493,18 @@ window.__onNotifPermResult = function (granted) {
   window.addEventListener('resize', () => { window.__syncBar(); });
   window.__syncBar();
   jsDiag('启动 绘课表 v' + APP_VERSION);
-  if (Array.isArray(data.exams) && data.exams.length && (!data.prefs || data.prefs.examInGrid !== false)) {
+  if (Array.isArray(data.exams) && data.exams.length) {
     const sr = syncExamsToCourseTasks({ forceRestore: false });
     if (sr.added > 0 || sr.removed > 0) save();
   }
   syncWidget();
   switchTab('week');
+  try {
+    if (typeof syncCheckinStateFromNative === 'function') syncCheckinStateFromNative();
+    if (!localStorage.getItem(INIT_LOGIN_FLAG)) {
+      openStartupLoginModal();
+    }
+  } catch (e) {}
   /*__SW_REGISTER__*/
 })();
 

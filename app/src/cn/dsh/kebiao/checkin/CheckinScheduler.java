@@ -12,11 +12,10 @@ import java.util.TimeZone;
 import cn.dsh.kebiao.MainActivity;
 
 /**
- * 平安打卡后台调度器：
- * - 每日窗口 21:00–22:30 内五班次（21:05 / 21:25 / 21:45 / 22:05 / 22:25）幂等错峰唤醒（附 0~35 秒随机微抖动避开整点拥堵）
+ * 平安打卡与统一认证后台调度器：
+ * - 每日窗口 21:00–22:30 内五班次（21:05 / 21:25 / 21:45 / 22:05 / 22:25）幂等错峰唤醒
  * - 22:35 窗口结束后可选终局复核（只查不交）
- * - 精确闹钟权限受限时自动升档 setAlarmClock 穿透 Doze 省电限制
- * - 75 分钟低功耗 Doze 合并式 CAS 会话保活（在 CAS 默认 2 小时闲置回收期内轻触续命，并在 7 天令牌剩 <72h 时提前无感换新票）
+ * - 75 分钟低功耗统一认证会话保活 + 断网 10 分钟短距补试（最多连续补试 3 次），跨 7 天免密滚新票
  * - 可选 15 分钟后台诊断心跳（退后台挂载、回前台取消）
  */
 public final class CheckinScheduler {
@@ -42,6 +41,9 @@ public final class CheckinScheduler {
 
     public static final long HEARTBEAT_INTERVAL_MS = 15L * 60 * 1000L;
     public static final long KEEPALIVE_INTERVAL_MS = 75L * 60 * 1000L;
+    public static final long KEEPALIVE_RETRY_INTERVAL_MS = 10L * 60 * 1000L;
+    public static final int MAX_KEEPALIVE_RETRIES = 3;
+
     private static final TimeZone TZ_CN = TimeZone.getTimeZone("Asia/Shanghai");
 
     private CheckinScheduler() {}
@@ -89,28 +91,43 @@ public final class CheckinScheduler {
     public static void scheduleAll(Context c) {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
-        if (!CheckinStore.auto(c) || !CheckinStore.isLoggedIn(c)) {
+        am.cancel(slotPi(c, LEGACY_SLOT_2135));
+        am.cancel(heartbeatPi(c));
+        if (!CheckinStore.isLoggedIn(c)) {
             cancelAll(c);
             CheckinStore.setNextSlot(c, 0L);
             return;
         }
-        am.cancel(slotPi(c, LEGACY_SLOT_2135));
-        long next = Long.MAX_VALUE;
-        for (int s : SLOTS) {
-            long baseTs = nextOccurrence(s);
-            long jitterMs = (long) (Math.random() * 35_000.0);
-            setExact(c, am, baseTs + jitterMs, slotPi(c, s));
-            if (baseTs < next) next = baseTs;
+
+        if (CheckinStore.auto(c)) {
+            long next = Long.MAX_VALUE;
+            for (int s : SLOTS) {
+                long baseTs = nextOccurrence(s);
+                long jitterMs = (long) (Math.random() * 35_000.0);
+                setExact(c, am, baseTs + jitterMs, slotPi(c, s));
+                if (baseTs < next) next = baseTs;
+            }
+            CheckinStore.setNextSlot(c, next == Long.MAX_VALUE ? 0L : next);
+        } else {
+            for (int s : SLOTS) {
+                am.cancel(slotPi(c, s));
+            }
+            am.cancel(retryPi(c));
+            CheckinStore.setNextSlot(c, 0L);
         }
+
         if (CheckinStore.recheck(c)) {
             long t = nextOccurrence(RECHECK_MIN);
             setExact(c, am, t, recheckPi(c));
-            if (t < next) next = t;
         } else {
             am.cancel(recheckPi(c));
         }
-        CheckinStore.setNextSlot(c, next == Long.MAX_VALUE ? 0L : next);
-        armKeepAlive(c);
+
+        if (CheckinStore.keepalive(c)) {
+            armKeepAlive(c);
+        } else {
+            cancelKeepAlive(c);
+        }
     }
 
     public static void cancelAll(Context c) {
@@ -132,33 +149,30 @@ public final class CheckinScheduler {
         setExact(c, am, System.currentTimeMillis() + seconds * 1000L, retryPi(c));
     }
 
-    /** 低功耗 CAS TGC 会话保活：使用非精确 setAndAllowWhileIdle 顺应系统休眠合并窗口，零常驻保活跨周自动换票能力 */
+    /** 挂载默认 75 分钟周期的统一认证会话保活 */
     public static void armKeepAlive(Context c) {
+        armKeepAliveIn(c, KEEPALIVE_INTERVAL_MS);
+    }
+
+    /** 按指定延迟挂载下一次会话保活（正常 75 分钟；遇断网失败时传 10 分钟短距补试） */
+    public static void armKeepAliveIn(Context c, long delayMs) {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
-        boolean hasTgc = !CheckinStore.casTgc(c).isEmpty() || !CheckinAuth.extractWebViewCasTgc().isEmpty();
-        if (!CheckinStore.auto(c) || !CheckinStore.isLoggedIn(c) || !hasTgc) {
+        if (!CheckinStore.keepalive(c) || !CheckinStore.isLoggedIn(c) || !CheckinStore.hasKeepAliveSession(c)) {
             try { am.cancel(keepAlivePi(c)); } catch (Throwable ignored) {}
             return;
         }
+        long wait = Math.max(60_000L, delayMs);
         try {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,
-                    System.currentTimeMillis() + KEEPALIVE_INTERVAL_MS, keepAlivePi(c));
+                    System.currentTimeMillis() + wait, keepAlivePi(c));
         } catch (Throwable ignored) {}
     }
 
-    /** 仅当开启自动打卡、已登录且用户在平安打卡页开启「15分钟心跳」时挂载 */
-    public static void armHeartbeat(Context c) {
-        if (!CheckinStore.auto(c) || !CheckinStore.isLoggedIn(c) || !CheckinStore.heartbeat(c)) {
-            cancelHeartbeat(c);
-            return;
-        }
+    public static void cancelKeepAlive(Context c) {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
-        try {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,
-                    System.currentTimeMillis() + HEARTBEAT_INTERVAL_MS, heartbeatPi(c));
-        } catch (Throwable ignored) {}
+        try { am.cancel(keepAlivePi(c)); } catch (Throwable ignored) {}
     }
 
     public static void cancelHeartbeat(Context c) {
@@ -199,7 +213,6 @@ public final class CheckinScheduler {
         }
     }
 
-    /** 最强兜底档位：系统级闹钟（免 Doze 低电耗推迟与多数 OEM 对齐唤醒冻结） */
     private static void setAlarmClock(Context c, AlarmManager am, long at, PendingIntent pi) {
         try {
             Intent show = new Intent(c, MainActivity.class);

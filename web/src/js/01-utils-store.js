@@ -21,15 +21,15 @@ const CSUFT_DEFAULT_PERIODS = [
   { n: 3, s: '10:00', e: '10:45' }, { n: 4, s: '10:55', e: '11:40' },
   { n: 5, s: '14:00', e: '14:45' }, { n: 6, s: '14:55', e: '15:40' },
   { n: 7, s: '16:00', e: '16:45' }, { n: 8, s: '16:55', e: '17:40' },
-  { n: 9, s: '19:00', e: '19:45' }, { n: 10, s: '19:55', e: '20:40' }
+  { n: 9, s: '19:00', e: '19:45' }, { n: 10, s: '19:55', e: '20:40' },
+  { n: 11, s: '20:50', e: '21:35' }, { n: 12, s: '21:45', e: '22:30' }
 ];
 const DEFAULT_PREFS = {
   reminderMins: 0,          // 0=关闭, 10/15/20/30=课前提前分钟数
-  reminderCustom: true,     // 自建任务是否也提醒
-  agendaInGrid: true,       // 带具体时间的「日程」映射显示在周课表
-  examInGrid: true,         // 教务「考试信息」自动映射显示在考试周课表
-  silentRefresh: true,      // 优先静默同步门户并对比调课差异
-  autoSyncPeriods: true,    // 导入门户时自动校准节次作息时间
+  reminderCustom: true,     // 考试与自建任务是否也提醒
+  agendaInGrid: true,       // 带具体时间的「日程」映射显示在周课表（常开）
+  examInGrid: true,         // 教务「考试信息」自动映射显示在周课表（常开）
+  autoSyncPeriods: true,    // 同步课表时自动更新每节课上下课时间（常开）
   widgetTheme: 'light',     // 'light' | 'dark' | 'follow'
   widgetAlpha: 100          // 100 | 85 | 70 | 55
 };
@@ -79,7 +79,7 @@ function load() {
     d.examTerm = d.examTerm || '';
     d.examTerms = Array.isArray(d.examTerms) ? d.examTerms : [];
     d.examUpdatedAt = d.examUpdatedAt || '';
-    d.prefs = Object.assign({}, DEFAULT_PREFS, d.prefs || {});
+    d.prefs = Object.assign({}, DEFAULT_PREFS, d.prefs || {}, { agendaInGrid: true, examInGrid: true, autoSyncPeriods: true });
     return d;
   } catch (e) { return clone(DEFAULT_DATA); }
 }
@@ -90,13 +90,14 @@ const state = {
   weekOffset: 0,
   theme: localStorage.getItem('tt-theme') || 'light',
   syncing: false,
-  examSyncing: false
+  examSyncing: false,
+  courseMgrOpen: false
 };
 const uid = () => 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 function save() {
   data.updatedAt = new Date().toISOString();
-  data.prefs = Object.assign({}, DEFAULT_PREFS, data.prefs || {});
+  data.prefs = Object.assign({}, DEFAULT_PREFS, data.prefs || {}, { agendaInGrid: true, examInGrid: true, autoSyncPeriods: true });
   try { localStorage.setItem(LS_KEY, JSON.stringify(data)); } catch (e) { toast('保存失败：存储空间不足'); }
   syncWidget();
 }
@@ -184,13 +185,6 @@ function examTimeToPeriods(startHm, endHm) {
  */
 function syncExamsToCourseTasks(opts = {}) {
   const forceRestore = !!opts.forceRestore;
-  const enabled = !data.prefs || data.prefs.examInGrid !== false;
-  if (!enabled) {
-    const before = data.courses.length;
-    data.courses = (data.courses || []).filter(c => !c.examTaskId);
-    return { added: 0, updated: 0, removed: before - data.courses.length };
-  }
-
   const exams = Array.isArray(data.exams) ? data.exams : [];
   const deletedSet = new Set(Array.isArray(data.deletedExamTasks) ? data.deletedExamTasks : []);
   if (forceRestore) {
@@ -274,17 +268,19 @@ function syncExamsToCourseTasks(opts = {}) {
 }
 
 function minutesToPeriodStart(min) {
-  let best = 1, bestDiff = 1e9;
-  data.periods.forEach(p => {
-    const diff = Math.abs(hm2min(p.s) - min);
-    if (diff < bestDiff) { bestDiff = diff; best = p.n; }
-  });
-  return best;
+  const p = data.periods || CSUFT_DEFAULT_PERIODS;
+  for (let i = 0; i < p.length; i++) {
+    if (hm2min(p[i].e) > min) return p[i].n;
+  }
+  return p[p.length - 1].n;
 }
 
 function minutesToPeriodEnd(min) {
-  let best = 1;
-  data.periods.forEach(p => { if (hm2min(p.s) <= min) best = p.n; });
+  const p = data.periods || CSUFT_DEFAULT_PERIODS;
+  let best = p[0].n;
+  for (let i = 0; i < p.length; i++) {
+    if (hm2min(p[i].s) < min) best = p[i].n;
+  }
   return best;
 }
 
@@ -367,14 +363,11 @@ function toggleEventDone(id, dateStr) {
 
 /** 将某一周内带具体钟点的「日程」转换为周课表可渲染的虚拟块（教务考试已直接作为自建任务写入 data.courses，无需重复虚拟渲染） */
 function agendaEventsForWeek(mon) {
-  const showAgenda = !!(data.prefs && data.prefs.agendaInGrid);
-  const hasOrphanExams = (!data.prefs || data.prefs.examInGrid !== false)
-    && (data.exams || []).some(ex => ex && ex.date && !(data.courses || []).some(c => c.examTaskId === ex.id)
+  const hasOrphanExams = (data.exams || []).some(ex => ex && ex.date && !(data.courses || []).some(c => c.examTaskId === ex.id)
       && !(Array.isArray(data.deletedExamTasks) && data.deletedExamTasks.indexOf(ex.id) >= 0));
   if (hasOrphanExams) {
     syncExamsToCourseTasks({ forceRestore: false });
   }
-  if (!showAgenda) return [];
   const out = [];
   for (let i = 0; i < 7; i++) {
     const d = addDays(mon, i);
@@ -384,10 +377,14 @@ function agendaEventsForWeek(mon) {
       if (!ev.start || !/^\d{1,2}:\d{2}$/.test(ev.start)) return;
       if (!eventOnDate(ev, d)) return;
       const sMin = hm2min(ev.start);
-      const eMin = (ev.end && /^\d{1,2}:\d{2}$/.test(ev.end) && hm2min(ev.end) > sMin) ? hm2min(ev.end) : (sMin + 45);
+      const hasValidEnd = !!(ev.end && /^\d{1,2}:\d{2}$/.test(ev.end) && hm2min(ev.end) > sMin);
+      const eMin = hasValidEnd ? hm2min(ev.end) : (sMin + 45);
+      const exactEnd = hasValidEnd ? ev.end : min2hm(eMin);
       const start = Math.min(Math.max(1, minutesToPeriodStart(sMin)), data.periods.length);
       const endP = Math.max(start, minutesToPeriodEnd(eMin));
       const span = Math.min(data.periods.length - start + 1, Math.max(1, endP - start + 1));
+      const timeRangeTxt = ev.start + (hasValidEnd ? '–' + ev.end : '');
+      const roomTxt = [timeRangeTxt, ev.note || ''].filter(Boolean).join(' · ');
       out.push({
         id: 'ag:' + ev.id + ':' + ds,
         eventId: ev.id,
@@ -395,10 +392,14 @@ function agendaEventsForWeek(mon) {
         fromAgenda: true,
         custom: true,
         name: ev.title,
-        room: ev.note || (ev.start + (ev.end ? '–' + ev.end : '')),
+        room: roomTxt,
+        note: ev.note || '',
         day,
         start,
         span,
+        exactStart: ev.start,
+        exactEnd,
+        hideEndLabel: !hasValidEnd,
         hue: 35,
         dates: [ds],
         doneDates: Array.isArray(ev.doneDates) ? ev.doneDates.slice() : []

@@ -14,9 +14,8 @@ import cn.dsh.kebiao.MainActivity;
 public final class CheckinNotify {
 
     private static final String CH_RESULT = "checkin_result";
-    private static final String CH_STATE = "checkin_state";
+    private static final String LEGACY_CH_STATE = "checkin_state";
     private static final int ID_RESULT = 7001;
-    private static final int ID_CLOSED = 7002;
     private static final int REQ_OPEN_CHECKIN = 7010;
 
     private CheckinNotify() {}
@@ -25,18 +24,14 @@ public final class CheckinNotify {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return;
-            if (nm.getNotificationChannel(CH_RESULT) == null) {
-                NotificationChannel ch = new NotificationChannel(
-                        CH_RESULT, "平安打卡结果", NotificationManager.IMPORTANCE_HIGH);
-                ch.setDescription("每晚自动打卡结果、登录失效提醒与 22:35 终局复核通知");
-                nm.createNotificationChannel(ch);
+            try { nm.deleteNotificationChannel(LEGACY_CH_STATE); } catch (Throwable ignored) {}
+            NotificationChannel ch = nm.getNotificationChannel(CH_RESULT);
+            if (ch == null) {
+                ch = new NotificationChannel(
+                        CH_RESULT, "平安打卡结果通知", NotificationManager.IMPORTANCE_HIGH);
             }
-            if (nm.getNotificationChannel(CH_STATE) == null) {
-                NotificationChannel st = new NotificationChannel(
-                        CH_STATE, "平安打卡后台状态", NotificationManager.IMPORTANCE_DEFAULT);
-                st.setDescription("退出界面或划掉后台卡片时的防清理提醒");
-                nm.createNotificationChannel(st);
-            }
+            ch.setDescription("每晚自动打卡结果、22:35 打卡确认通知与登录过期提醒");
+            nm.createNotificationChannel(ch);
         }
     }
 
@@ -68,29 +63,6 @@ public final class CheckinNotify {
                     .setContentIntent(openCheckinTabPi(c))
                     .setAutoCancel(true);
             nm.notify(ID_RESULT, b.build());
-        } catch (Throwable ignored) {}
-    }
-
-    public static void closed(Context c) {
-        try {
-            if (!CheckinStore.auto(c) || !CheckinStore.isLoggedIn(c) || !CheckinStore.exitWarn(c)) {
-                return;
-            }
-            ensureChannels(c);
-            NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm == null) return;
-            String msg = CheckinStore.fmt(System.currentTimeMillis(), "HH:mm")
-                    + " 已退出绘课表界面。若手机未开启自启动权限，划掉卡片可能导致夜间打卡闹钟被系统拦截，建议重新打开并锁定任务卡片。";
-            Notification.Builder b = (Build.VERSION.SDK_INT >= 26)
-                    ? new Notification.Builder(c, CH_STATE)
-                    : new Notification.Builder(c);
-            b.setSmallIcon(smallIcon(c))
-                    .setContentTitle("平安打卡后台提醒")
-                    .setContentText(msg)
-                    .setStyle(new Notification.BigTextStyle().bigText(msg))
-                    .setContentIntent(openCheckinTabPi(c))
-                    .setAutoCancel(true);
-            nm.notify(ID_CLOSED, b.build());
         } catch (Throwable ignored) {}
     }
 }
