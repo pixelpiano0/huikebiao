@@ -42,11 +42,11 @@ function openGroupDetail(groupRefs) {
   const cards = resolved.map(entry => {
     if (entry.kind === 'exam') {
       const ex = entry.item;
-      const loc = [ex.examCampus ? (ex.examCampus + '校区') : '', ex.room || '考场待定'].filter(Boolean).join(' ');
+      const badge = typeof examCampusBadgeHtml === 'function' ? examCampusBadgeHtml(ex.examCampus) : '';
       return `<div class="gcard" style="border-left:3.5px solid var(--danger)">
         <div class="gname">${esc(ex.name)}</div>
         <div class="gmeta">${esc(ex.date.slice(5).replace('-', '/'))} ${esc(ex.start || '')}${ex.end ? '–' + esc(ex.end) : ''}</div>
-        <div class="gmeta">${esc(loc)}${ex.seatNo ? ' · 座' + esc(ex.seatNo) : ''}</div>
+        <div class="gmeta" style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">${badge}<span>${esc(ex.room || '考场待定')}${ex.seatNo ? ' · 座' + esc(ex.seatNo) : ''}</span></div>
         <span class="gtag" style="border-color:var(--danger);color:var(--danger)">考试</span>
         <div class="gacts">
           <button class="btn primary" data-exam-detail="${esc(ex.id)}">查看考场详情</button>
@@ -189,7 +189,7 @@ function openExamDetail(examId) {
     dateLabel = `${ex.date}（周${WEEK_CN[(dObj.getDay() + 6) % 7]}）`;
   }
   const timeLabel = ex.start ? `${ex.start}${ex.end ? ' – ' + ex.end : ''}` : (ex.rawTime || ex.weekInfo || '待定');
-  const cross = !!(ex.examCampus && ex.homeCampus && ex.examCampus !== ex.homeCampus);
+  const campusBadge = typeof examCampusBadgeHtml === 'function' ? examCampusBadgeHtml(ex.examCampus) : '';
 
   openSheet(`
     <h3 style="display:flex;align-items:center;justify-content:space-between;gap:8px">
@@ -199,9 +199,8 @@ function openExamDetail(examId) {
     <div class="kg">
       <div class="kv"><div class="k">考试日期</div><div class="v">${esc(dateLabel)}</div></div>
       <div class="kv"><div class="k">考试时间</div><div class="v">${esc(timeLabel)}</div></div>
-      <div class="kv"><div class="k">考试考场</div><div class="v">${esc((ex.examCampus ? ex.examCampus + ' · ' : '') + (ex.room || '待公布'))}</div></div>
+      <div class="kv"><div class="k">考试考场</div><div class="v" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">${campusBadge}<span>${esc(ex.room || '待公布')}</span></div></div>
       <div class="kv"><div class="k">座位号</div><div class="v">${esc(ex.seatNo || '待排座')}</div></div>
-      ${cross ? `<div class="kv" style="grid-column:1/-1;border:1px solid rgba(217,119,6,.35);background:rgba(217,119,6,.08)"><div class="k" style="color:var(--warn)">跨校区提醒</div><div class="v">所属校区为「${esc(ex.homeCampus)}」，考场在「${esc(ex.examCampus)}」，请提前留足通勤时间</div></div>` : ''}
       ${ex.sessionCode ? `<div class="kv"><div class="k">考试场次</div><div class="v">${esc(ex.sessionCode)}</div></div>` : ''}
       ${ex.teacher ? `<div class="kv"><div class="k">${ex.kind === 'inclass' ? '监考/任课' : '授课教师'}</div><div class="v">${esc(ex.teacher)}</div></div>` : ''}
       ${ex.courseCode ? `<div class="kv"><div class="k">课程编号</div><div class="v">${esc(ex.courseCode)}</div></div>` : ''}
@@ -539,8 +538,8 @@ function loadDemoExperienceData() {
   data.examTerms = recentAcademicTerms(data.examTerm);
   data.examUpdatedAt = '示例数据';
   data.exams = [
-    { id: 'demo-ex-1', kind: 'unified', term: data.examTerm, courseCode: 'DEMO101', name: '高等数学（期末示例）', rawTime: `${exDay1} 09:00~11:00`, date: exDay1, start: '09:00', end: '11:00', room: '树人楼南405', examCampus: '东园', homeCampus: '西园', teacher: '示例教师', seatNo: '28', ticketNo: '', sessionCode: '1201', examType: '统考安排', weekInfo: '', remark: '' },
-    { id: 'demo-ex-2', kind: 'unified', term: data.examTerm, courseCode: 'DEMO102', name: '大学英语精读（期末示例）', rawTime: `${exDay2} 14:30~16:30`, date: exDay2, start: '14:30', end: '16:30', room: '树人楼南306', examCampus: '东园', homeCampus: '东园', teacher: '示例教师', seatNo: '', ticketNo: '', sessionCode: '1402', examType: '统考安排', weekInfo: '', remark: '' }
+    { id: 'demo-ex-1', kind: 'unified', term: data.examTerm, courseCode: 'DEMO101', name: '高等数学（期末示例）', rawTime: `${exDay1} 09:00~11:00`, date: exDay1, start: '09:00', end: '11:00', room: '树人楼南405', examCampus: '东园', homeCampus: '东园', teacher: '示例教师', seatNo: '28', ticketNo: '', sessionCode: '1201', examType: '统考安排', weekInfo: '', remark: '' },
+    { id: 'demo-ex-2', kind: 'unified', term: data.examTerm, courseCode: 'DEMO102', name: '大学英语精读（期末示例）', rawTime: `${exDay2} 14:30~16:30`, date: exDay2, start: '14:30', end: '16:30', room: '诚意楼204', examCampus: '西园', homeCampus: '西园', teacher: '示例教师', seatNo: '', ticketNo: '', sessionCode: '1402', examType: '统考安排', weekInfo: '', remark: '' }
   ];
   save();
   switchTab('week');

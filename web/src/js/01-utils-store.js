@@ -412,7 +412,8 @@ function buildIcsCalendar() {
       lines.push('DTEND;VALUE=DATE:' + d1);
     }
     lines.push('SUMMARY:' + icsEscape('[考试] ' + ex.name));
-    const loc = [ex.examCampus ? (ex.examCampus + '校区') : '', ex.room || ''].filter(Boolean).join(' ');
+    const campTxt = ex.examCampus ? (/园$|区$/.test(ex.examCampus) ? ex.examCampus : (ex.examCampus + '校区')) : '';
+    const loc = [campTxt, ex.room || ''].filter(Boolean).join(' ');
     if (loc) lines.push('LOCATION:' + icsEscape(loc));
     const desc = [];
     if (ex.seatNo) desc.push('座位号：' + ex.seatNo);

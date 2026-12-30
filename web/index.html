@@ -306,10 +306,13 @@ html.dark .badge{color:hsl(var(--h) 70% 72%);background:hsl(var(--h) 62% 52% / .
 .exam-time{font-size:13px;font-weight:600;color:var(--text);margin-top:6px}
 .exam-loc{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:5px;font-size:12.5px;color:var(--sub)}
 .exam-campus{
-  display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:6px;
-  background:rgba(47,107,255,.11);color:var(--accent);
+  display:inline-flex;align-items:center;font-size:11px;font-weight:700;padding:1.5px 8px;border-radius:6px;
+  background:rgba(47,107,255,.12);color:var(--accent);border:1px solid rgba(47,107,255,.28);line-height:1.35;
 }
-.exam-campus.cross{background:rgba(217,119,6,.15);color:var(--warn)}
+.exam-campus.east{background:rgba(16,185,129,.15);color:#047857;border-color:rgba(16,185,129,.38)}
+html.dark .exam-campus.east{background:rgba(16,185,129,.22);color:#34d399;border-color:rgba(52,211,153,.42)}
+.exam-campus.west{background:rgba(124,58,237,.14);color:#6d28d9;border-color:rgba(124,58,237,.36)}
+html.dark .exam-campus.west{background:rgba(139,92,246,.24);color:#c4b5fd;border-color:rgba(196,181,253,.42)}
 .exam-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
 .exam-kv{font-size:11px;color:var(--sub);background:var(--field);padding:2px 8px;border-radius:6px}
 .exam-kv b{color:var(--text);font-weight:600}
@@ -952,7 +955,8 @@ function buildIcsCalendar() {
       lines.push('DTEND;VALUE=DATE:' + d1);
     }
     lines.push('SUMMARY:' + icsEscape('[考试] ' + ex.name));
-    const loc = [ex.examCampus ? (ex.examCampus + '校区') : '', ex.room || ''].filter(Boolean).join(' ');
+    const campTxt = ex.examCampus ? (/园$|区$/.test(ex.examCampus) ? ex.examCampus : (ex.examCampus + '校区')) : '';
+    const loc = [campTxt, ex.room || ''].filter(Boolean).join(' ');
     if (loc) lines.push('LOCATION:' + icsEscape(loc));
     const desc = [];
     if (ex.seatNo) desc.push('座位号：' + ex.seatNo);
@@ -2198,6 +2202,26 @@ function nextClassInfo() {
   return null;
 }
 
+/** 校区名称格式化与东园/西园醒目分色样式类 */
+function formatCampusLabel(c) {
+  const s = String(c || '').trim();
+  if (!s) return '';
+  return /园$|区$/.test(s) ? s : (s + '校区');
+}
+
+function examCampusCls(c) {
+  const s = String(c || '');
+  if (s.indexOf('东园') >= 0) return 'east';
+  if (s.indexOf('西园') >= 0) return 'west';
+  return '';
+}
+
+function examCampusBadgeHtml(c) {
+  const lbl = formatCampusLabel(c);
+  if (!lbl) return '';
+  return `<span class="exam-campus ${examCampusCls(lbl)}">${esc(lbl)}</span>`;
+}
+
 /** 计算单场考试相对当前时刻的状态与倒计时标签 */
 function examStatusInfo(ex) {
   const now = new Date();
@@ -2250,7 +2274,7 @@ function renderToday() {
     heroMain = '今日考试：' + pendingTodayExam.name;
     heroSub = [
       pendingTodayExam.start ? (pendingTodayExam.start + (pendingTodayExam.end ? '–' + pendingTodayExam.end : '')) : '',
-      pendingTodayExam.examCampus ? (pendingTodayExam.examCampus + '校区') : '',
+      formatCampusLabel(pendingTodayExam.examCampus),
       pendingTodayExam.room || '考场待定',
       pendingTodayExam.seatNo ? ('座位 ' + pendingTodayExam.seatNo) : ''
     ].filter(Boolean).join(' · ');
@@ -2282,13 +2306,13 @@ function renderToday() {
   if (todayExams.length) {
     html += `<div class="section-label">今天的考试</div><div class="card">` + todayExams.map(ex => {
       const st = examStatusInfo(ex);
-      const loc = [ex.examCampus ? (ex.examCampus + '校区') : '', ex.room || '考场待定'].filter(Boolean).join(' · ');
+      const badge = examCampusBadgeHtml(ex.examCampus);
       return `<div class="rowitem${st.finished ? ' is-done' : ''}" data-exam-detail="${esc(ex.id)}" style="cursor:pointer">
         <div class="timebox"><b>${esc(ex.start || '待定')}</b>${esc(ex.end || '')}</div>
         <div class="barwrap" style="--h:4"></div>
         <div class="rowmain">
           <div class="rowtitle">${esc(ex.name)}</div>
-          <div class="rowmeta">${esc(loc)}${ex.seatNo ? ' · 座位 ' + esc(ex.seatNo) : ''}${ex.sessionCode ? ' · 场次 ' + esc(ex.sessionCode) : ''}</div>
+          <div class="rowmeta" style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">${badge}<span>${esc(ex.room || '考场待定')}${ex.seatNo ? ' · 座位 ' + esc(ex.seatNo) : ''}${ex.sessionCode ? ' · 场次 ' + esc(ex.sessionCode) : ''}</span></div>
           <span class="badge" style="--h:4">${esc(st.label)}</span>
         </div>
       </div>`;
@@ -2340,13 +2364,13 @@ function renderToday() {
     <div class="card">` + upcomingExams.slice(0, 3).map(({ ex, st }) => {
       const dObj = parseYmd(ex.date);
       const wd = WEEK_CN[(dObj.getDay() + 6) % 7];
-      const loc = [ex.examCampus ? (ex.examCampus + '校区') : '', ex.room || '考场待定'].filter(Boolean).join(' ');
+      const badge = examCampusBadgeHtml(ex.examCampus);
       return `<div class="rowitem" data-exam-detail="${esc(ex.id)}" style="cursor:pointer">
         <div class="timebox"><b>${esc(ex.date.slice(5).replace('-', '/'))}</b>周${wd}</div>
         <div class="barwrap" style="--h:4"></div>
         <div class="rowmain">
           <div class="rowtitle">${esc(ex.name)}</div>
-          <div class="rowmeta">${esc(ex.start || '')}${ex.end ? '–' + esc(ex.end) : ''}${loc ? ' · ' + esc(loc) : ''}</div>
+          <div class="rowmeta" style="display:flex;align-items:center;gap:5px;flex-wrap:wrap"><span>${esc(ex.start || '')}${ex.end ? '–' + esc(ex.end) : ''}</span>${badge}<span>${esc(ex.room || '考场待定')}</span></div>
         </div>
         <span class="exam-cd ${st.cls}" style="align-self:center">${esc(st.label)}</span>
       </div>`;
@@ -2689,10 +2713,7 @@ function renderSingleExamCard(ex, st) {
       ? `（${hm2min(ex.end) - hm2min(ex.start)} 分钟）` : '';
     timeLine = `${ex.date}（周${wd}）${ex.start ? (' ' + ex.start + (ex.end ? ' – ' + ex.end : '')) : ''}${dur}`;
   }
-  const crossCampus = !!(ex.examCampus && ex.homeCampus && ex.examCampus !== ex.homeCampus);
-  const campusBadge = ex.examCampus
-    ? `<span class="exam-campus ${crossCampus ? 'cross' : ''}">${esc(ex.examCampus)}校区${crossCampus ? ' · 跨区考场' : ''}</span>`
-    : '';
+  const campusBadge = examCampusBadgeHtml(ex.examCampus);
   const kvs = [];
   kvs.push(`<span class="exam-kv">座位 <b>${esc(ex.seatNo || '待排座')}</b></span>`);
   if (ex.sessionCode) kvs.push(`<span class="exam-kv">场次 <b>${esc(ex.sessionCode)}</b></span>`);
@@ -2746,7 +2767,7 @@ function renderExamSubView() {
 
   if (upcoming.length && upcoming[0].ex.date) {
     const nx = upcoming[0];
-    const loc = [nx.ex.examCampus ? (nx.ex.examCampus + '校区') : '', nx.ex.room || '考场待定'].filter(Boolean).join(' · ');
+    const loc = [formatCampusLabel(nx.ex.examCampus), nx.ex.room || '考场待定'].filter(Boolean).join(' · ');
     const heroTone = nx.st.daysLeft <= 2 ? 'hero-warn' : '';
     html += `<div class="hero ${heroTone}" data-exam-detail="${esc(nx.ex.id)}" style="cursor:pointer">
       <div class="h-day">
@@ -3437,11 +3458,11 @@ function openGroupDetail(groupRefs) {
   const cards = resolved.map(entry => {
     if (entry.kind === 'exam') {
       const ex = entry.item;
-      const loc = [ex.examCampus ? (ex.examCampus + '校区') : '', ex.room || '考场待定'].filter(Boolean).join(' ');
+      const badge = typeof examCampusBadgeHtml === 'function' ? examCampusBadgeHtml(ex.examCampus) : '';
       return `<div class="gcard" style="border-left:3.5px solid var(--danger)">
         <div class="gname">${esc(ex.name)}</div>
         <div class="gmeta">${esc(ex.date.slice(5).replace('-', '/'))} ${esc(ex.start || '')}${ex.end ? '–' + esc(ex.end) : ''}</div>
-        <div class="gmeta">${esc(loc)}${ex.seatNo ? ' · 座' + esc(ex.seatNo) : ''}</div>
+        <div class="gmeta" style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">${badge}<span>${esc(ex.room || '考场待定')}${ex.seatNo ? ' · 座' + esc(ex.seatNo) : ''}</span></div>
         <span class="gtag" style="border-color:var(--danger);color:var(--danger)">考试</span>
         <div class="gacts">
           <button class="btn primary" data-exam-detail="${esc(ex.id)}">查看考场详情</button>
@@ -3584,7 +3605,7 @@ function openExamDetail(examId) {
     dateLabel = `${ex.date}（周${WEEK_CN[(dObj.getDay() + 6) % 7]}）`;
   }
   const timeLabel = ex.start ? `${ex.start}${ex.end ? ' – ' + ex.end : ''}` : (ex.rawTime || ex.weekInfo || '待定');
-  const cross = !!(ex.examCampus && ex.homeCampus && ex.examCampus !== ex.homeCampus);
+  const campusBadge = typeof examCampusBadgeHtml === 'function' ? examCampusBadgeHtml(ex.examCampus) : '';
 
   openSheet(`
     <h3 style="display:flex;align-items:center;justify-content:space-between;gap:8px">
@@ -3594,9 +3615,8 @@ function openExamDetail(examId) {
     <div class="kg">
       <div class="kv"><div class="k">考试日期</div><div class="v">${esc(dateLabel)}</div></div>
       <div class="kv"><div class="k">考试时间</div><div class="v">${esc(timeLabel)}</div></div>
-      <div class="kv"><div class="k">考试考场</div><div class="v">${esc((ex.examCampus ? ex.examCampus + ' · ' : '') + (ex.room || '待公布'))}</div></div>
+      <div class="kv"><div class="k">考试考场</div><div class="v" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">${campusBadge}<span>${esc(ex.room || '待公布')}</span></div></div>
       <div class="kv"><div class="k">座位号</div><div class="v">${esc(ex.seatNo || '待排座')}</div></div>
-      ${cross ? `<div class="kv" style="grid-column:1/-1;border:1px solid rgba(217,119,6,.35);background:rgba(217,119,6,.08)"><div class="k" style="color:var(--warn)">跨校区提醒</div><div class="v">所属校区为「${esc(ex.homeCampus)}」，考场在「${esc(ex.examCampus)}」，请提前留足通勤时间</div></div>` : ''}
       ${ex.sessionCode ? `<div class="kv"><div class="k">考试场次</div><div class="v">${esc(ex.sessionCode)}</div></div>` : ''}
       ${ex.teacher ? `<div class="kv"><div class="k">${ex.kind === 'inclass' ? '监考/任课' : '授课教师'}</div><div class="v">${esc(ex.teacher)}</div></div>` : ''}
       ${ex.courseCode ? `<div class="kv"><div class="k">课程编号</div><div class="v">${esc(ex.courseCode)}</div></div>` : ''}
@@ -3934,8 +3954,8 @@ function loadDemoExperienceData() {
   data.examTerms = recentAcademicTerms(data.examTerm);
   data.examUpdatedAt = '示例数据';
   data.exams = [
-    { id: 'demo-ex-1', kind: 'unified', term: data.examTerm, courseCode: 'DEMO101', name: '高等数学（期末示例）', rawTime: `${exDay1} 09:00~11:00`, date: exDay1, start: '09:00', end: '11:00', room: '树人楼南405', examCampus: '东园', homeCampus: '西园', teacher: '示例教师', seatNo: '28', ticketNo: '', sessionCode: '1201', examType: '统考安排', weekInfo: '', remark: '' },
-    { id: 'demo-ex-2', kind: 'unified', term: data.examTerm, courseCode: 'DEMO102', name: '大学英语精读（期末示例）', rawTime: `${exDay2} 14:30~16:30`, date: exDay2, start: '14:30', end: '16:30', room: '树人楼南306', examCampus: '东园', homeCampus: '东园', teacher: '示例教师', seatNo: '', ticketNo: '', sessionCode: '1402', examType: '统考安排', weekInfo: '', remark: '' }
+    { id: 'demo-ex-1', kind: 'unified', term: data.examTerm, courseCode: 'DEMO101', name: '高等数学（期末示例）', rawTime: `${exDay1} 09:00~11:00`, date: exDay1, start: '09:00', end: '11:00', room: '树人楼南405', examCampus: '东园', homeCampus: '东园', teacher: '示例教师', seatNo: '28', ticketNo: '', sessionCode: '1201', examType: '统考安排', weekInfo: '', remark: '' },
+    { id: 'demo-ex-2', kind: 'unified', term: data.examTerm, courseCode: 'DEMO102', name: '大学英语精读（期末示例）', rawTime: `${exDay2} 14:30~16:30`, date: exDay2, start: '14:30', end: '16:30', room: '诚意楼204', examCampus: '西园', homeCampus: '西园', teacher: '示例教师', seatNo: '', ticketNo: '', sessionCode: '1402', examType: '统考安排', weekInfo: '', remark: '' }
   ];
   save();
   switchTab('week');

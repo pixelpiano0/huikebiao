@@ -293,10 +293,13 @@ html.dark .badge{color:hsl(var(--h) 70% 72%);background:hsl(var(--h) 62% 52% / .
 .exam-time{font-size:13px;font-weight:600;color:var(--text);margin-top:6px}
 .exam-loc{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:5px;font-size:12.5px;color:var(--sub)}
 .exam-campus{
-  display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:6px;
-  background:rgba(47,107,255,.11);color:var(--accent);
+  display:inline-flex;align-items:center;font-size:11px;font-weight:700;padding:1.5px 8px;border-radius:6px;
+  background:rgba(47,107,255,.12);color:var(--accent);border:1px solid rgba(47,107,255,.28);line-height:1.35;
 }
-.exam-campus.cross{background:rgba(217,119,6,.15);color:var(--warn)}
+.exam-campus.east{background:rgba(16,185,129,.15);color:#047857;border-color:rgba(16,185,129,.38)}
+html.dark .exam-campus.east{background:rgba(16,185,129,.22);color:#34d399;border-color:rgba(52,211,153,.42)}
+.exam-campus.west{background:rgba(124,58,237,.14);color:#6d28d9;border-color:rgba(124,58,237,.36)}
+html.dark .exam-campus.west{background:rgba(139,92,246,.24);color:#c4b5fd;border-color:rgba(196,181,253,.42)}
 .exam-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
 .exam-kv{font-size:11px;color:var(--sub);background:var(--field);padding:2px 8px;border-radius:6px}
 .exam-kv b{color:var(--text);font-weight:600}

@@ -220,7 +220,9 @@ public class ReminderReceiver extends BroadcastReceiver {
                         String camp = ex.optString("examCampus", "");
                         String rm = ex.optString("room", "");
                         String seat = ex.optString("seatNo", "");
-                        String loc = (camp.length() > 0 ? camp + "校区 " : "") + rm;
+                        String campFmt = camp.length() > 0
+                                ? ((camp.endsWith("园") || camp.endsWith("区")) ? camp : (camp + "校区")) : "";
+                        String loc = (campFmt.length() > 0 ? campFmt + " " : "") + rm;
                         bestKey = "exam:" + ex.optString("id", name) + "@" + ds + "@" + st;
                         bestTitle = "即将考试：" + name;
                         bestBody = leadMins + " 分钟后开考 · " + st + (et.length() > 0 ? "–" + et : "")
