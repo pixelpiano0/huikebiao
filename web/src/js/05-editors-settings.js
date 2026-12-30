@@ -717,6 +717,7 @@ function renderSettings() {
     </div>
     <span class="slb-arrow">›</span>
   </button>
+  ${typeof renderSettingsUpdateEntryHtml === 'function' ? renderSettingsUpdateEntryHtml() : ''}
 
   <div class="section-label" style="margin-top:4px">我的课表</div>
   <div class="card" style="display:flex;gap:14px">

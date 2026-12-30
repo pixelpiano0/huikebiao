@@ -15,6 +15,9 @@ function closeStartupLoginModal(markDone) {
   }
   const mask = $('#startupLoginMask');
   if (mask) mask.classList.remove('show');
+  if (markDone && typeof triggerStartupUpdateCheck === 'function') {
+    triggerStartupUpdateCheck();
+  }
 }
 
 function refresh() {
@@ -110,6 +113,9 @@ document.addEventListener('click', ev => {
     '#btnCheckinLog', '#ck-open-logs', '#ck-run-now', '#ck-query-now',
     '#ck-notif', '#ck-battery', '#ck-exact-alarm', '#ck-app-settings',
     '#btn-settings-top-login', '#btn-startup-login', '#btn-startup-skip',
+    '#btn-check-update',
+    '#upd-btn-start', '#upd-btn-ignore', '#upd-btn-browser', '#upd-btn-browser-btn',
+    '#upd-btn-bg', '#upd-btn-cancel', '#upd-btn-install', '#upd-btn-later', '#upd-btn-retry',
     '#btn-course-mgr-drawer', '#btn-course-mgr-top',
     '#ev-add', '#course-add', '#task-add-in-settings',
     '#btn-export', '#btn-export-ics', '#btn-import', '#btn-load-demo', '#btn-reset',
@@ -129,6 +135,47 @@ document.addEventListener('click', ev => {
   }
   if (t.id === 'btn-settings-top-login') {
     return openUnifiedLoginEntry();
+  }
+  if (t.id === 'btn-check-update') {
+    return triggerManualUpdateCheck();
+  }
+  if (t.id === 'upd-btn-start' || t.id === 'upd-btn-retry') {
+    return startNativeOrWebUpdateDownload();
+  }
+  if (t.id === 'upd-btn-ignore' || t.id === 'upd-btn-later') {
+    return closeUpdateModal();
+  }
+  if (t.id === 'upd-btn-browser' || t.id === 'upd-btn-browser-btn') {
+    return openExternalReleaseUrl(updaterUi.downloadUrl || updaterUi.htmlUrl);
+  }
+  if (t.id === 'upd-btn-bg') {
+    updaterUi.backgroundMode = true;
+    if (window.Android && window.Android.setUpdateBackgroundMode) {
+      window.Android.setUpdateBackgroundMode(true);
+    }
+    closeUpdateModal();
+    if (state.tab === 'settings') renderSettings();
+    toast('已转入后台下载，完成后会在下次打开应用时提示直接安装', 2600);
+    return;
+  }
+  if (t.id === 'upd-btn-cancel') {
+    updaterUi.downloading = false;
+    updaterUi.backgroundMode = false;
+    if (window.Android && window.Android.cancelAppUpdateDownload) {
+      window.Android.cancelAppUpdateDownload();
+    }
+    closeUpdateModal();
+    if (state.tab === 'settings') renderSettings();
+    toast('已取消下载');
+    return;
+  }
+  if (t.id === 'upd-btn-install') {
+    if (window.Android && window.Android.installReadyUpdate) {
+      window.Android.installReadyUpdate();
+    } else {
+      openExternalReleaseUrl(updaterUi.downloadUrl || updaterUi.htmlUrl);
+    }
+    return;
   }
 
   // 日程页「我的考试」分区路由处理
@@ -501,8 +548,11 @@ window.__onNotifPermResult = function (granted) {
   switchTab('week');
   try {
     if (typeof syncCheckinStateFromNative === 'function') syncCheckinStateFromNative();
+    if (typeof syncUpdaterStateFromNative === 'function') syncUpdaterStateFromNative();
     if (!localStorage.getItem(INIT_LOGIN_FLAG)) {
       openStartupLoginModal();
+    } else if (typeof triggerStartupUpdateCheck === 'function') {
+      triggerStartupUpdateCheck();
     }
   } catch (e) {}
   /*__SW_REGISTER__*/

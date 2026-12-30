@@ -1,6 +1,6 @@
 param(
-  [string]$VersionName = "1.3.0",
-  [int]$VersionCode = 80
+  [string]$VersionName = "1.4.0",
+  [int]$VersionCode = 81
 )
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.IO.Compression

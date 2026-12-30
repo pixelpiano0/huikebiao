@@ -38,6 +38,7 @@ public class MainActivity extends Activity {
     private static final int REQ_CK_CHAIN_NOTIF_SETTINGS = 1012;
     private static final int REQ_CK_CHAIN_BATTERY = 1013;
     private static final int REQ_CK_CHAIN_EXACT_ALARM = 1014;
+    private static final int REQ_INSTALL_UNKNOWN_APP = 1021;
 
     private static WeakReference<MainActivity> activeInstance;
 
@@ -45,6 +46,12 @@ public class MainActivity extends Activity {
     private WebView silentWeb;
     private boolean silentDone = false;
     private boolean pageReady = false;
+    private boolean activityResumed = false;
+    private boolean startupUpdateChecked = false;
+    private boolean pendingReadyUpdatePrompt = false;
+    private boolean pendingInstallAfterUnknownPerm = false;
+    private long lastBackgroundAtMs = 0L;
+    private boolean launchingInternalChild = false;
     private String pendingOpenTab = null;
     private boolean pendingAutoSync = false;
     private byte[] pendingSaveBytes;
@@ -52,6 +59,19 @@ public class MainActivity extends Activity {
 
     private android.widget.FrameLayout host;
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    public static MainActivity getVisibleResumedInstance() {
+        MainActivity inst = activeInstance != null ? activeInstance.get() : null;
+        return (inst != null && inst.activityResumed && !inst.isFinishing()) ? inst : null;
+    }
+
+    public static void dispatchUpdaterEventToActiveWeb(JSONObject payload) {
+        if (payload == null) return;
+        MainActivity inst = activeInstance != null ? activeInstance.get() : null;
+        if (inst != null && inst.pageReady && inst.webView != null) {
+            inst.injectJsonCallback("__onAppUpdateEvent", payload.toString());
+        }
+    }
 
     public static void notifyCheckinUpdatedFromBg() {
         MainActivity inst = activeInstance != null ? activeInstance.get() : null;
@@ -68,6 +88,7 @@ public class MainActivity extends Activity {
         Diag.add("main", "onCreate");
         CheckinNotify.ensureChannels(this);
         CheckinScheduler.scheduleAll(this);
+        AppUpdater.cleanObsoleteCache(this);
         captureIntentTab(getIntent());
 
         webView = new WebView(this);
@@ -146,6 +167,9 @@ public class MainActivity extends Activity {
         if ("syncPortal".equals(it.getStringExtra("autoAction"))) {
             pendingAutoSync = true;
             it.removeExtra("autoAction");
+        } else if ("promptReadyUpdate".equals(it.getStringExtra("autoAction"))) {
+            pendingReadyUpdatePrompt = true;
+            it.removeExtra("autoAction");
         }
     }
 
@@ -171,6 +195,13 @@ public class MainActivity extends Activity {
                     }
                 }
             });
+        }
+        if (pendingReadyUpdatePrompt) {
+            pendingReadyUpdatePrompt = false;
+            JSONObject ready = AppUpdater.buildReadyPromptPayload(this, true);
+            if (ready != null) {
+                injectJsonCallback("__onAppUpdateEvent", ready.toString());
+            }
         }
     }
 
@@ -227,6 +258,7 @@ public class MainActivity extends Activity {
             @Override
             public void run() {
                 destroySilentWeb();
+                launchingInternalChild = true;
                 Intent it = new Intent(MainActivity.this, PortalActivity.class);
                 startActivityForResult(it, REQ_PORTAL);
             }
@@ -564,6 +596,122 @@ public class MainActivity extends Activity {
                     if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("huikebiao", text));
                 }
             });
+        }
+
+        // ---------- GitHub Release 应用自更新桥接 ----------
+        @JavascriptInterface
+        public String getUpdateSnapshot() {
+            return AppUpdater.getSnapshotJson(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void checkAppUpdate(final boolean manual) {
+            if (!manual) {
+                if (startupUpdateChecked) return;
+                startupUpdateChecked = true;
+            }
+            AppUpdater.checkUpdateAsync(getApplicationContext(), manual, new AppUpdater.Callback() {
+                @Override
+                public void onEvent(JSONObject payload) {
+                    dispatchUpdaterEventToActiveWeb(payload);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void startAppUpdateDownload(
+                final String remoteVer,
+                final String downloadUrl,
+                final String htmlUrl,
+                final String notes) {
+            AppUpdater.startDownloadAsync(
+                    getApplicationContext(),
+                    remoteVer,
+                    downloadUrl,
+                    htmlUrl,
+                    notes,
+                    new AppUpdater.Callback() {
+                        @Override
+                        public void onEvent(JSONObject payload) {
+                            dispatchUpdaterEventToActiveWeb(payload);
+                        }
+                    });
+        }
+
+        @JavascriptInterface
+        public void setUpdateBackgroundMode(final boolean bg) {
+            AppUpdater.setBackgroundMode(getApplicationContext(), bg);
+        }
+
+        @JavascriptInterface
+        public void cancelAppUpdateDownload() {
+            AppUpdater.cancelDownload(getApplicationContext());
+        }
+
+        @JavascriptInterface
+        public void installReadyUpdate() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    launchReadyApkInstaller();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void openExternalUrl(final String url) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (url == null || url.isEmpty()) return;
+                    try {
+                        Intent it = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                        it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(it);
+                    } catch (Throwable e) {
+                        Toast.makeText(MainActivity.this, "无法打开手机浏览器", Toast.LENGTH_SHORT).show();
+                    }
+                }
+            });
+        }
+    }
+
+    private void launchReadyApkInstaller() {
+        java.io.File apkFile = AppUpdater.getReadyApkFile(this);
+        if (apkFile == null) {
+            Toast.makeText(this, "未找到已下载的安装包，请重新点击下载更新", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            pendingInstallAfterUnknownPerm = true;
+            launchingInternalChild = true;
+            Toast.makeText(this, "请先开启「允许安装未知应用」开关，返回后将自动弹出安装", Toast.LENGTH_LONG).show();
+            try {
+                Intent it = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + getPackageName()));
+                startActivityForResult(it, REQ_INSTALL_UNKNOWN_APP);
+                return;
+            } catch (Throwable e) {
+                try {
+                    Intent it2 = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
+                    startActivityForResult(it2, REQ_INSTALL_UNKNOWN_APP);
+                    return;
+                } catch (Throwable ignored) {}
+            }
+        }
+        pendingInstallAfterUnknownPerm = false;
+        try {
+            Uri apkUri = (Build.VERSION.SDK_INT >= 24)
+                    ? ApkFileProvider.uriForFile(this, apkFile)
+                    : Uri.fromFile(apkFile);
+            Intent install = new Intent(Intent.ACTION_VIEW);
+            install.setDataAndType(apkUri, "application/vnd.android.package-archive");
+            install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            launchingInternalChild = true;
+            startActivity(install);
+        } catch (Throwable e) {
+            Diag.addErr("updater", "launchReadyApkInstaller", e);
+            Toast.makeText(this, "调起系统安装器失败，请检查系统安装权限或改用浏览器下载", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -1099,6 +1247,17 @@ public class MainActivity extends Activity {
             }, 180);
             return;
         }
+        if (requestCode == REQ_INSTALL_UNKNOWN_APP) {
+            launchingInternalChild = false;
+            if (pendingInstallAfterUnknownPerm
+                    && (Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls())) {
+                pendingInstallAfterUnknownPerm = false;
+                handler.postDelayed(new Runnable() {
+                    @Override public void run() { launchReadyApkInstaller(); }
+                }, 150);
+            }
+            return;
+        }
         if (requestCode == REQ_PORTAL && resultCode == RESULT_OK && data != null) {
             boolean bound = data.getBooleanExtra("checkinBound", false);
             String portalRaw = "";
@@ -1270,14 +1429,49 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        activityResumed = false;
+        if (!launchingInternalChild) {
+            lastBackgroundAtMs = System.currentTimeMillis();
+        }
+        super.onPause();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
+        activityResumed = true;
+        final boolean wasInternalChild = launchingInternalChild;
+        launchingInternalChild = false;
         applyInsetsFromWindow(0);
         CheckinScheduler.scheduleAll(this);
         CheckinAuth.touchAndProactiveRenewAsync(this);
         TodayWidget.refreshAll(this);
+        AppUpdater.cleanObsoleteCache(this);
+        if (pendingInstallAfterUnknownPerm
+                && (Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls())) {
+            pendingInstallAfterUnknownPerm = false;
+            handler.postDelayed(new Runnable() {
+                @Override public void run() { launchReadyApkInstaller(); }
+            }, 180);
+        }
         if (pageReady && webView != null) {
             pushCheckinStateToWeb(false);
+            if (AppUpdater.consumePendingResumePrompt(this)) {
+                JSONObject ready = AppUpdater.buildReadyPromptPayload(this, true);
+                if (ready != null) {
+                    injectJsonCallback("__onAppUpdateEvent", ready.toString());
+                }
+            } else if (!wasInternalChild && lastBackgroundAtMs > 0
+                    && (System.currentTimeMillis() - lastBackgroundAtMs) >= 15 * 60 * 1000L) {
+                // 用户从桌面时隔较久重新手动点开应用时（若之前点了「暂不更新」），重新检测并提醒一次
+                AppUpdater.checkUpdateAsync(getApplicationContext(), false, new AppUpdater.Callback() {
+                    @Override
+                    public void onEvent(JSONObject payload) {
+                        dispatchUpdaterEventToActiveWeb(payload);
+                    }
+                });
+            }
         }
     }
 
