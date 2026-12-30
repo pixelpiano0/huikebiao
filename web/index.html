@@ -269,22 +269,7 @@ html.dark .badge{color:hsl(var(--h) 70% 72%);background:hsl(var(--h) 62% 52% / .
 }
 .checkbtn.on{background:var(--ok);border-color:var(--ok);color:#fff}
 
-/* events & agenda subtabs */
-.subtabs{
-  display:flex;gap:4px;padding:4px;border-radius:13px;background:var(--field);
-  border:1px solid var(--line);margin-bottom:10px;
-}
-.subtab{
-  flex:1;height:34px;border-radius:9px;font-size:13px;font-weight:600;color:var(--sub);
-  display:flex;align-items:center;justify-content:center;gap:6px;transition:all .16s ease;
-}
-.subtab.on{background:var(--card);color:var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.07)}
-.subtab-pill{
-  font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:8px;
-  background:rgba(104,112,125,.14);color:var(--sub);line-height:1.3;
-}
-.subtab.on .subtab-pill{background:rgba(47,107,255,.14);color:var(--accent)}
-
+/* events & exams */
 .exam-card{
   background:var(--card);border:1px solid var(--line);border-radius:14px;
   padding:12px 14px;margin-bottom:10px;border-left:3.5px solid var(--accent);
@@ -630,7 +615,6 @@ function load() {
 let data = load();
 const state = {
   tab: 'week',
-  agendaSub: 'events',
   weekOffset: 0,
   theme: localStorage.getItem('tt-theme') || 'light',
   syncing: false,
@@ -2518,7 +2502,6 @@ function applyImportedExams(rawText, options = {}) {
     data.examTerms = recentAcademicTerms(data.examTerm);
   }
   data.examUpdatedAt = `${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
-  state.agendaSub = 'exams';
   save();
   if (state.tab !== 'agenda') {
     switchTab('agenda');
@@ -2526,6 +2509,10 @@ function applyImportedExams(rawText, options = {}) {
     updateAgendaHeaderSub();
     renderAgenda();
   }
+  setTimeout(() => {
+    const sec = $('#my-exams-sec');
+    if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, 50);
   toast(list.length
     ? `✓ 已更新 ${data.examTerm} 考试安排（共 ${list.length} 场）`
     : `已查询 ${data.examTerm} 学期：教务暂无已发布考试安排`, 2600);
@@ -2568,49 +2555,12 @@ function updateAgendaHeaderSub() {
   if (state.tab !== 'agenda') return;
   const sub = $('#barSub');
   if (!sub) return;
-  if (state.agendaSub === 'exams') {
-    sub.textContent = (data.examTerm || defaultAcademicTerm()) + ' 学期 · 强智教务考试安排查询';
-  } else {
-    sub.textContent = '个人待办日程与教务考试安排';
-  }
+  sub.textContent = '个人待办日程与教务考试安排';
 }
 
-/* ---------- 「日程」主视图（含「我的日程」与「考试信息」双子栏） ---------- */
+/* ---------- 「日程」主视图（同屏上下直列「我的日程」与「我的考试」，一目了然免切换） ---------- */
 function renderAgenda() {
   updateAgendaHeaderSub();
-  const examCount = Array.isArray(data.exams) ? data.exams.length : 0;
-  const evCount = Array.isArray(data.events) ? data.events.length : 0;
-  const isExams = state.agendaSub === 'exams';
-
-  let html = `<div class="subtabs" role="tablist">
-    <button class="subtab ${!isExams ? 'on' : ''}" data-agenda-sub="events" role="tab">
-      <span>我的日程</span>
-      ${evCount ? `<span class="subtab-pill">${evCount}</span>` : ''}
-    </button>
-    <button class="subtab ${isExams ? 'on' : ''}" data-agenda-sub="exams" role="tab">
-      <span>考试信息</span>
-      ${examCount ? `<span class="subtab-pill">${examCount}</span>` : ''}
-    </button>
-  </div>`;
-
-  if (isExams) {
-    html += renderExamSubView();
-    $('#agendaBody').innerHTML = html;
-    const sel = $('#exam-term-sel');
-    if (sel) {
-      sel.onchange = () => {
-        data.examTerm = sel.value;
-        save();
-        updateAgendaHeaderSub();
-        if (typeof window.Android !== 'undefined' && window.Android.openExamPortal) {
-          triggerExamSync(false, sel.value);
-        } else {
-          renderAgenda();
-        }
-      };
-    }
-    return;
-  }
 
   const start = new Date();
   const todayStr = ymd(start);
@@ -2619,7 +2569,7 @@ function renderAgenda() {
   for (let i = 0; i < 7; i++) days.push(addDays(start, i));
 
   const showInGrid = !!(data.prefs && data.prefs.agendaInGrid);
-  html += `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+  let html = `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px">
       <div>
         <div class="li-title">我的日程</div>
         <div class="li-sub">共 ${data.events.length} 条 · 周课表联动已${showInGrid ? '开启' : '关闭'}</div>
@@ -2696,12 +2646,28 @@ function renderAgenda() {
   }
 
   if (!any) {
-    html += `<div class="card empty"><span class="big">📅</span>近期还没有个人日程<br><span class="muted">点右上「+ 新建」添加待办与活动，或切到上方「考试信息」同步教务期末考试安排</span></div>`;
+    html += `<div class="card empty" style="padding:18px 16px"><span class="big" style="font-size:22px;margin-bottom:4px">📅</span>近期还没有个人日程<br><span class="muted">点上方「+ 新建」添加待办、DDL 或社团活动</span></div>`;
   }
 
-  html += `<div class="section-label">说明</div><div class="card muted" style="font-size:12px">
-    日程保存在本机，可随时打勾完成。开启「周表联动」后，填写了具体开始时间的日程会自动映射显示在对应周课表网格上。</div>`;
+  // 下半部分直接同屏展示「我的考试」分区
+  html += renderMyExamsSection();
+
+  html += `<div class="section-label">说明</div><div class="card muted" style="font-size:12px;line-height:1.65">
+    日程与教务考试信息均保存在本机离线可用。开启各自的「周表联动」后，带具体时间的日程与考试都会自动映射显示在对应周课表、桌面小组件及系统日历导出（.ics）中。</div>`;
   $('#agendaBody').innerHTML = html;
+
+  const sel = $('#exam-term-sel');
+  if (sel) {
+    sel.onchange = () => {
+      data.examTerm = sel.value;
+      save();
+      if (typeof window.Android !== 'undefined' && window.Android.openExamPortal) {
+        triggerExamSync(false, sel.value);
+      } else {
+        renderAgenda();
+      }
+    };
+  }
 }
 
 function renderSingleExamCard(ex, st) {
@@ -2735,7 +2701,7 @@ function renderSingleExamCard(ex, st) {
   </div>`;
 }
 
-function renderExamSubView() {
+function renderMyExamsSection() {
   const curTerm = data.examTerm || defaultAcademicTerm();
   const termList = (Array.isArray(data.examTerms) && data.examTerms.length)
     ? data.examTerms.slice() : recentAcademicTerms(curTerm);
@@ -2747,61 +2713,47 @@ function renderExamSubView() {
   const upcoming = enriched.filter(x => !x.st.finished);
   const finished = enriched.filter(x => x.st.finished);
 
-  let html = `<div class="card">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-      <div style="display:flex;align-items:center;gap:8px">
+  let html = `<div id="my-exams-sec" class="card" style="margin-top:14px">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+      <div>
+        <div class="li-title">我的考试</div>
+        <div class="li-sub">共 ${exams.length} 场 · ${data.examUpdatedAt ? ('同步于 ' + esc(data.examUpdatedAt)) : ('周课表联动已' + (showExamGrid ? '开启' : '关闭'))}</div>
+      </div>
+      <div style="display:flex;gap:6px;flex:0 0 auto">
+        <button class="chip sm ${showExamGrid ? 'on' : ''}" id="btn-toggle-examgrid" title="在考试周的周课表网格上自动标出考试">周表联动</button>
+        <button class="btn primary" id="btn-sync-exams" style="width:auto;padding:0 14px;height:34px;font-size:13px" ${state.examSyncing ? 'disabled' : ''}>
+          ${state.examSyncing ? '查询中…' : '同步教务'}
+        </button>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding-top:9px;border-top:1px dashed var(--line)">
+      <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--sub)">
+        <span>学期</span>
         <select id="exam-term-sel" class="exam-term-sel" aria-label="选择学年学期">
           ${termList.map(t => `<option value="${esc(t)}" ${t === curTerm ? 'selected' : ''}>${esc(t)}</option>`).join('')}
         </select>
-        <button class="chip sm ${showExamGrid ? 'on' : ''}" id="btn-toggle-examgrid" title="在考试周的周课表网格上自动标出考试">周表联动</button>
       </div>
-      <button class="btn primary" id="btn-sync-exams" style="width:auto;padding:0 14px;height:34px;font-size:13px" ${state.examSyncing ? 'disabled' : ''}>
-        ${state.examSyncing ? '查询中…' : '同步教务'}
-      </button>
-    </div>
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;font-size:11.5px;color:var(--sub)">
-      <span>${data.examUpdatedAt ? ('上次同步：' + esc(data.examUpdatedAt) + ' · 共 ' + exams.length + ' 场') : '通过学校 WebVPN 自动单点登录强智教务查询'}</span>
       <button style="color:var(--accent);font-size:11.5px;font-weight:500" id="btn-open-exam-web">重新登录抓取 ›</button>
     </div>
   </div>`;
 
-  if (upcoming.length && upcoming[0].ex.date) {
-    const nx = upcoming[0];
-    const loc = [formatCampusLabel(nx.ex.examCampus), nx.ex.room || '考场待定'].filter(Boolean).join(' · ');
-    const heroTone = nx.st.daysLeft <= 2 ? 'hero-warn' : '';
-    html += `<div class="hero ${heroTone}" data-exam-detail="${esc(nx.ex.id)}" style="cursor:pointer">
-      <div class="h-day">
-        <span>最近一场考试 · ${esc(nx.ex.date)}${nx.ex.start ? (' ' + esc(nx.ex.start) + '–' + esc(nx.ex.end || '')) : ''}</span>
-        <span class="ck-pill">${esc(nx.st.label)}</span>
-      </div>
-      <div class="h-main">${esc(nx.ex.name)}</div>
-      <div class="h-sub">${esc(loc)}${nx.ex.seatNo ? (' · 座位号 ' + esc(nx.ex.seatNo)) : ' · 考前可点「同步教务」刷新排座号'}</div>
-    </div>`;
-  }
-
   if (!exams.length) {
-    html += `<div class="card empty">
-      <span class="big">📝</span>
+    html += `<div class="card empty" style="padding:18px 16px">
+      <span class="big" style="font-size:22px;margin-bottom:4px">📝</span>
       ${data.examUpdatedAt ? '该学期暂未查到已发布的考试安排' : '还没有同步教务考试信息'}
-      <div class="muted" style="margin-top:6px">
-        点击上方「同步教务」，若尚未登录会自动打开学校 WebVPN 统一身份认证，登录一次即可校内外免密拉取本学期统考与随堂考试安排。
+      <div class="muted" style="margin-top:4px">
+        点上方「同步教务」即可通过学校 WebVPN 免密单点登录抓取本学期统考与随堂考试安排
       </div>
     </div>`;
   } else {
     if (upcoming.length) {
-      html += `<div class="section-label">待考科目（${upcoming.length} 场）</div>`;
       html += upcoming.map(x => renderSingleExamCard(x.ex, x.st)).join('');
     }
     if (finished.length) {
-      html += `<div class="section-label">已结束（${finished.length} 场）</div>`;
+      html += `<div class="section-label">已考完（${finished.length} 场）</div>`;
       html += finished.map(x => renderSingleExamCard(x.ex, x.st)).join('');
     }
   }
-
-  html += `<div class="section-label">说明</div>
-  <div class="card muted" style="font-size:12px;line-height:1.65">
-    数据同步自强智教务「考试安排查询」与「随堂考试查询」并保存在本机离线可用。开启「周表联动」后，考试会自动以红色「考试」角标显示在对应考试周的周课表与系统日历导出（.ics）中。
-  </div>`;
   return html;
 }
 
@@ -4328,7 +4280,7 @@ document.addEventListener('click', ev => {
     '[data-pref-toggle]', '[data-remind-min]', '[data-wtheme]', '[data-walpha]',
     '[data-week]', '[data-gedit]', '[data-gdel]', '[data-gdone]',
     '[data-gev-edit]', '[data-gev-del]', '[data-gev-done]', '[data-tdetail]',
-    '[data-agenda-sub]', '[data-exam-detail]', '#today-go-exams',
+    '[data-exam-detail]', '#today-go-exams',
     '#btn-sync-exams', '#btn-open-exam-web', '#btn-toggle-examgrid',
     '[data-ck-toggle]', '[data-ck-rec-err]', '#ck-hero-err',
     '#btnCheckinLog', '#ck-open-logs', '#ck-run-now', '#ck-query-now',
@@ -4341,15 +4293,13 @@ document.addEventListener('click', ev => {
   ].join(','));
   if (!t) return;
 
-  // 日程子栏与教务考试路由处理
-  if (t.dataset.agendaSub) {
-    state.agendaSub = t.dataset.agendaSub;
-    renderAgenda();
-    return;
-  }
+  // 日程页「我的考试」分区路由处理
   if (t.id === 'today-go-exams') {
-    state.agendaSub = 'exams';
     switchTab('agenda');
+    setTimeout(() => {
+      const sec = $('#my-exams-sec');
+      if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 40);
     return;
   }
   if (t.dataset.examDetail) {

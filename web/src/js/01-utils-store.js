@@ -87,7 +87,6 @@ function load() {
 let data = load();
 const state = {
   tab: 'week',
-  agendaSub: 'events',
   weekOffset: 0,
   theme: localStorage.getItem('tt-theme') || 'light',
   syncing: false,

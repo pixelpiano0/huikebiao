@@ -82,7 +82,7 @@ document.addEventListener('click', ev => {
     '[data-pref-toggle]', '[data-remind-min]', '[data-wtheme]', '[data-walpha]',
     '[data-week]', '[data-gedit]', '[data-gdel]', '[data-gdone]',
     '[data-gev-edit]', '[data-gev-del]', '[data-gev-done]', '[data-tdetail]',
-    '[data-agenda-sub]', '[data-exam-detail]', '#today-go-exams',
+    '[data-exam-detail]', '#today-go-exams',
     '#btn-sync-exams', '#btn-open-exam-web', '#btn-toggle-examgrid',
     '[data-ck-toggle]', '[data-ck-rec-err]', '#ck-hero-err',
     '#btnCheckinLog', '#ck-open-logs', '#ck-run-now', '#ck-query-now',
@@ -95,15 +95,13 @@ document.addEventListener('click', ev => {
   ].join(','));
   if (!t) return;
 
-  // 日程子栏与教务考试路由处理
-  if (t.dataset.agendaSub) {
-    state.agendaSub = t.dataset.agendaSub;
-    renderAgenda();
-    return;
-  }
+  // 日程页「我的考试」分区路由处理
   if (t.id === 'today-go-exams') {
-    state.agendaSub = 'exams';
     switchTab('agenda');
+    setTimeout(() => {
+      const sec = $('#my-exams-sec');
+      if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 40);
     return;
   }
   if (t.dataset.examDetail) {
