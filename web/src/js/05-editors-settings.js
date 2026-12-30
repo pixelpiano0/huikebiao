@@ -17,6 +17,10 @@ function openGroupDetail(groupRefs) {
       const c = data.courses.find(x => x.id === ref);
       return c ? { kind: 'course', item: c, date: ymd(new Date()) } : null;
     }
+    if (ref.kind === 'exam') {
+      const ex = (data.exams || []).find(x => x.id === ref.id);
+      return ex ? { kind: 'exam', item: ex, date: ref.date } : null;
+    }
     if (ref.kind === 'agenda') {
       const ev = data.events.find(x => x.id === ref.id);
       return ev ? { kind: 'agenda', item: ev, date: ref.date } : null;
@@ -28,6 +32,7 @@ function openGroupDetail(groupRefs) {
   if (!resolved.length) return;
   if (resolved.length === 1) {
     const one = resolved[0];
+    if (one.kind === 'exam') return openExamDetail(one.item.id);
     return one.kind === 'agenda'
       ? openEventDetail(one.item.id, one.date)
       : openCourseDetail(one.item.id, one.date);
@@ -35,6 +40,19 @@ function openGroupDetail(groupRefs) {
 
   const n = resolved.length;
   const cards = resolved.map(entry => {
+    if (entry.kind === 'exam') {
+      const ex = entry.item;
+      const loc = [ex.examCampus ? (ex.examCampus + '校区') : '', ex.room || '考场待定'].filter(Boolean).join(' ');
+      return `<div class="gcard" style="border-left:3.5px solid var(--danger)">
+        <div class="gname">${esc(ex.name)}</div>
+        <div class="gmeta">${esc(ex.date.slice(5).replace('-', '/'))} ${esc(ex.start || '')}${ex.end ? '–' + esc(ex.end) : ''}</div>
+        <div class="gmeta">${esc(loc)}${ex.seatNo ? ' · 座' + esc(ex.seatNo) : ''}</div>
+        <span class="gtag" style="border-color:var(--danger);color:var(--danger)">考试</span>
+        <div class="gacts">
+          <button class="btn primary" data-exam-detail="${esc(ex.id)}">查看考场详情</button>
+        </div>
+      </div>`;
+    }
     if (entry.kind === 'agenda') {
       const ev = entry.item;
       const done = isEventDoneOn(ev, entry.date);
@@ -158,6 +176,58 @@ function openEventDetail(id, dateStr) {
     data.events = data.events.filter(x => x.id !== ev.id);
     save(); closeSheet(); refresh(); toast('已删除');
   };
+}
+
+/* ---------- 教务考试详情抽屉 ---------- */
+function openExamDetail(examId) {
+  const ex = (data.exams || []).find(x => x.id === examId);
+  if (!ex) return;
+  const st = examStatusInfo(ex);
+  let dateLabel = ex.date || '待定';
+  if (ex.date) {
+    const dObj = parseYmd(ex.date);
+    dateLabel = `${ex.date}（周${WEEK_CN[(dObj.getDay() + 6) % 7]}）`;
+  }
+  const timeLabel = ex.start ? `${ex.start}${ex.end ? ' – ' + ex.end : ''}` : (ex.rawTime || ex.weekInfo || '待定');
+  const cross = !!(ex.examCampus && ex.homeCampus && ex.examCampus !== ex.homeCampus);
+
+  openSheet(`
+    <h3 style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+      <span>${esc(ex.name)}</span>
+      <span class="exam-cd ${st.cls}">${esc(st.label)}</span>
+    </h3>
+    <div class="kg">
+      <div class="kv"><div class="k">考试日期</div><div class="v">${esc(dateLabel)}</div></div>
+      <div class="kv"><div class="k">考试时间</div><div class="v">${esc(timeLabel)}</div></div>
+      <div class="kv"><div class="k">考试考场</div><div class="v">${esc((ex.examCampus ? ex.examCampus + ' · ' : '') + (ex.room || '待公布'))}</div></div>
+      <div class="kv"><div class="k">座位号</div><div class="v">${esc(ex.seatNo || '待排座')}</div></div>
+      ${cross ? `<div class="kv" style="grid-column:1/-1;border:1px solid rgba(217,119,6,.35);background:rgba(217,119,6,.08)"><div class="k" style="color:var(--warn)">跨校区提醒</div><div class="v">所属校区为「${esc(ex.homeCampus)}」，考场在「${esc(ex.examCampus)}」，请提前留足通勤时间</div></div>` : ''}
+      ${ex.sessionCode ? `<div class="kv"><div class="k">考试场次</div><div class="v">${esc(ex.sessionCode)}</div></div>` : ''}
+      ${ex.teacher ? `<div class="kv"><div class="k">${ex.kind === 'inclass' ? '监考/任课' : '授课教师'}</div><div class="v">${esc(ex.teacher)}</div></div>` : ''}
+      ${ex.courseCode ? `<div class="kv"><div class="k">课程编号</div><div class="v">${esc(ex.courseCode)}</div></div>` : ''}
+      ${ex.ticketNo ? `<div class="kv"><div class="k">准考证号</div><div class="v">${esc(ex.ticketNo)}</div></div>` : ''}
+      ${ex.remark ? `<div class="kv" style="grid-column:1/-1"><div class="k">教务备注</div><div class="v">${esc(ex.remark)}</div></div>` : ''}
+    </div>
+    <div class="sheet-actions">
+      ${ex.date ? '<button class="btn" id="exd-jump-week">在周课表中查看</button>' : ''}
+      <button class="btn primary" id="exd-close">知道了</button>
+    </div>
+  `);
+  $('#exd-close').onclick = closeSheet;
+  const btnJump = $('#exd-jump-week');
+  if (btnJump && ex.date) {
+    btnJump.onclick = () => {
+      if (data.prefs && data.prefs.examInGrid === false) {
+        data.prefs.examInGrid = true;
+        save();
+      }
+      const targetMon = mondayOf(parseYmd(ex.date));
+      const curMon = mondayOf(new Date());
+      state.weekOffset = Math.round((targetMon - curMon) / (7 * 86400000));
+      closeSheet();
+      switchTab('week');
+    };
+  }
 }
 
 /* ---------- 普通课程编辑器（支持手动添加保护标记） ---------- */
@@ -463,6 +533,15 @@ function loadDemoExperienceData() {
     { id: uid(), title: '学术讲座：AI前沿', date: dWed, start: '19:00', end: '20:30', note: '树人楼报告厅', repeat: 'none', doneDates: [] },
     { id: uid(), title: '英语四六级模考', date: ymd(addDays(mon, 11)), start: '09:00', end: '11:20', note: '带耳机与证件', repeat: 'none', doneDates: [] }
   ];
+  const exDay1 = ymd(addDays(mon, 7));
+  const exDay2 = ymd(addDays(mon, 9));
+  data.examTerm = defaultAcademicTerm();
+  data.examTerms = recentAcademicTerms(data.examTerm);
+  data.examUpdatedAt = '示例数据';
+  data.exams = [
+    { id: 'demo-ex-1', kind: 'unified', term: data.examTerm, courseCode: 'DEMO101', name: '高等数学（期末示例）', rawTime: `${exDay1} 09:00~11:00`, date: exDay1, start: '09:00', end: '11:00', room: '树人楼南405', examCampus: '东园', homeCampus: '西园', teacher: '示例教师', seatNo: '28', ticketNo: '', sessionCode: '1201', examType: '统考安排', weekInfo: '', remark: '' },
+    { id: 'demo-ex-2', kind: 'unified', term: data.examTerm, courseCode: 'DEMO102', name: '大学英语精读（期末示例）', rawTime: `${exDay2} 14:30~16:30`, date: exDay2, start: '14:30', end: '16:30', room: '树人楼南306', examCampus: '东园', homeCampus: '东园', teacher: '示例教师', seatNo: '', ticketNo: '', sessionCode: '1402', examType: '统考安排', weekInfo: '', remark: '' }
+  ];
   save();
   switchTab('week');
   toast('✨ 已载入体验课表与日程（随时可在设置清空或覆盖导入）', 2600);
@@ -518,6 +597,10 @@ function importData() {
       const d = JSON.parse($('#im-text').value);
       if (!Array.isArray(d.courses) || !Array.isArray(d.periods)) throw new Error('格式不对');
       d.events = Array.isArray(d.events) ? d.events : [];
+      d.exams = Array.isArray(d.exams) ? d.exams : [];
+      d.examTerm = d.examTerm || '';
+      d.examTerms = Array.isArray(d.examTerms) ? d.examTerms : [];
+      d.examUpdatedAt = d.examUpdatedAt || '';
       d.prefs = Object.assign({}, DEFAULT_PREFS, d.prefs || {});
       data = d; save(); closeSheet(); refresh(); toast('备份恢复成功');
     } catch (e) { toast('JSON 解析失败，请检查内容'); }
@@ -569,6 +652,7 @@ function renderSettings() {
     <div style="flex:1"><div class="muted">正课</div><div style="font-size:20px;font-weight:700">${courseCount}</div></div>
     <div style="flex:1"><div class="muted">自建任务</div><div style="font-size:20px;font-weight:700">${taskCount}</div></div>
     <div style="flex:1"><div class="muted">日程</div><div style="font-size:20px;font-weight:700">${data.events.length}</div></div>
+    <div style="flex:1"><div class="muted">考试</div><div style="font-size:20px;font-weight:700">${(data.exams || []).length}</div></div>
   </div>`;
 
   (function () {
@@ -632,6 +716,13 @@ function renderSettings() {
         <div class="li-sub">自动换算节次并以「日程」角标混排到周视图与小组件</div>
       </div>
       <span class="switch ${prefs.agendaInGrid ? 'on' : ''}"></span>
+    </button>
+    <button class="list-item" data-pref-toggle="examInGrid">
+      <div class="li-main">
+        <div class="li-title">将教务「考试信息」显示在考试周课表</div>
+        <div class="li-sub">在对应考试周自动标出红色「考试」色块与考场地点</div>
+      </div>
+      <span class="switch ${prefs.examInGrid !== false ? 'on' : ''}"></span>
     </button>
     <button class="list-item" data-pref-toggle="autoSyncPeriods">
       <div class="li-main">

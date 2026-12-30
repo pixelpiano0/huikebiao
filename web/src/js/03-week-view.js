@@ -134,8 +134,8 @@ function buildWeekPane(offset) {
       if (!cluster.length) return;
       const L = lanes.length;
       const groupRefs = cluster.map(c => ({
-        kind: c.fromAgenda ? 'agenda' : 'course',
-        id: c.fromAgenda ? c.eventId : c.id,
+        kind: c.fromExam ? 'exam' : (c.fromAgenda ? 'agenda' : 'course'),
+        id: c.fromExam ? c.examId : (c.fromAgenda ? c.eventId : c.id),
         date: ymd(addDays(mon, (c.day || 1) - 1))
       }));
       // 仅当「起始节次相同」时文字位置重合，才合并显示为「xxx 等n个」
@@ -145,7 +145,7 @@ function buildWeekPane(offset) {
         const grp = byStart[k];
         let top = grp[grp.length - 1];
         for (let i = grp.length - 1; i >= 0; i--) {
-          if (grp[i].custom || grp[i].fromAgenda) { top = grp[i]; break; }
+          if (grp[i].fromExam || grp[i].custom || grp[i].fromAgenda) { top = grp[i]; break; }
         }
         grp.forEach(c => { c.__n = grp.length; c.__isTop = (c === top); });
       });
@@ -193,11 +193,13 @@ function buildWeekPane(offset) {
       (span <= 1 ? ' short' : '') +
       (c.custom ? ' custom' : '') +
       (c.fromAgenda ? ' from-agenda' : '') +
+      (c.fromExam ? ' from-exam' : '') +
       (isDone ? ' is-done' : '');
     el.style.setProperty('--h', h);
     el.style.gridColumn = c.day + 1;
     el.style.gridRow = `${startRow} / span ${span}`;
-    if (c.custom || c.fromAgenda) el.style.zIndex = '20';
+    if (c.fromExam) el.style.zIndex = '22';
+    else if (c.custom || c.fromAgenda) el.style.zIndex = '20';
     const merged = c.__n > 1;
     if (merged) {
       el.classList.add('stacked');
@@ -207,18 +209,23 @@ function buildWeekPane(offset) {
     const shownName = (merged && c.__isTop) ? `${c.name} 等${c.__n}个` : c.name;
     let tagHtml = '';
     if (isDone) tagHtml = '<div class="ctag done-tag">✓ 完成</div>';
+    else if (c.fromExam) tagHtml = '<div class="ctag exam-tag">考试</div>';
     else if (c.fromAgenda) tagHtml = '<div class="ctag agenda-tag">日程</div>';
     else if (c.custom) tagHtml = '<div class="ctag">任务</div>';
 
+    const endLabel = (c.fromExam && c.examId)
+      ? ((data.exams.find(x => x.id === c.examId) || {}).end || r0.e)
+      : r0.e;
     el.innerHTML = `<div class="cbody"><div class="cname">${esc(shownName)}</div>` +
       (c.room ? `<div class="croom">${esc(c.room)}</div>` : '') +
-      (span >= 3 ? `<div class="cdur">${dur} 分钟</div>` : '') +
+      (span >= 3 && !c.fromExam ? `<div class="cdur">${dur} 分钟</div>` : '') +
       tagHtml +
-      `</div><div class="cend">${r0.e}</div>`;
+      `</div><div class="cend">${esc(endLabel)}</div>`;
 
     el.addEventListener('click', () => {
       if (window.__lastSwipe && Date.now() - window.__lastSwipe < 350) return;
       if (c.__group && c.__group.length > 1) openGroupDetail(c.__group);
+      else if (c.fromExam) openExamDetail(c.examId);
       else if (c.fromAgenda) openEventDetail(c.eventId, cellDate);
       else openCourseDetail(c.id, cellDate);
     });

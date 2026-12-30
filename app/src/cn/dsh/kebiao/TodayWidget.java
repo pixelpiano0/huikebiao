@@ -338,8 +338,10 @@ public class TodayWidget extends AppWidgetProvider {
         JSONArray courses = root.optJSONArray("courses");
         if (courses == null) courses = new JSONArray();
         JSONArray events = root.optJSONArray("events");
+        JSONArray exams = root.optJSONArray("exams");
         JSONObject prefs = root.optJSONObject("prefs");
         boolean agendaInGrid = prefs == null || prefs.optBoolean("agendaInGrid", true);
+        boolean examInGrid = prefs == null || prefs.optBoolean("examInGrid", true);
 
         Date now = new Date();
         int todayDow = isoDow(now);
@@ -513,6 +515,35 @@ public class TodayWidget extends AppWidgetProvider {
                     bi.custom = true;
                     bi.hue = 35;
                     bi.done = hasString(ev.optJSONArray("doneDates"), ds);
+                    items.add(bi);
+                }
+            }
+        }
+
+        if (examInGrid && exams != null && periods.length() > 0) {
+            for (int dIdx = 0; dIdx < 7; dIdx++) {
+                String ds = ymd(addDays(mon, dIdx));
+                for (int j = 0; j < exams.length(); j++) {
+                    JSONObject ex = exams.optJSONObject(j);
+                    if (ex == null || !ds.equals(ex.optString("date", ""))) continue;
+                    String st = ex.optString("start", "");
+                    if (st.length() < 4 || st.indexOf(':') < 0) continue;
+                    int sMin = mins(st);
+                    String et = ex.optString("end", "");
+                    int eMin = (et.indexOf(':') > 0 && mins(et) > sMin) ? mins(et) : (sMin + 120);
+                    int sp0 = nearestPeriodStart(periods, sMin);
+                    int ep0 = Math.max(sp0, periodEndFor(periods, eMin));
+                    String camp = ex.optString("examCampus", "");
+                    String rm = ex.optString("room", "");
+                    BlockItem bi = new BlockItem();
+                    bi.name = ex.optString("name", "");
+                    bi.room = (camp.length() > 0 && rm.length() > 0) ? (camp + " " + rm) : (camp + rm);
+                    bi.day = dIdx + 1;
+                    bi.start = sp0;
+                    bi.span = Math.max(1, ep0 - sp0 + 1);
+                    bi.custom = true;
+                    bi.hue = 4;
+                    bi.done = false;
                     items.add(bi);
                 }
             }

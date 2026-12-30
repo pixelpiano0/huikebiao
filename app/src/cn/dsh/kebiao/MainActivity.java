@@ -235,6 +235,30 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** 打开 WebVPN + 强智教务考试抓取专页（未登录时引导登录，登录后自动单点进入教务抓取考试 JSON） */
+        @JavascriptInterface
+        public void openExamPortal(final String term) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    destroySilentWeb();
+                    Intent it = new Intent(MainActivity.this, PortalActivity.class);
+                    it.putExtra("mode", "exams");
+                    it.putExtra("examTerm", term == null ? "" : term);
+                    startActivityForResult(it, REQ_PORTAL);
+                }
+            });
+        }
+
+        /** 后台静默同步教务考试信息：若 WebView 已有 WebVPN/教务会话则无感拉取，否则自动通知前端弹登录页 */
+        @JavascriptInterface
+        public void silentSyncExams(final String term) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    startSilentExamSync(term == null ? "" : term);
+                }
+            });
+        }
+
         // ---------- 平安打卡原生桥接 ----------
         @JavascriptInterface
         public String getCheckinState() {
@@ -634,6 +658,97 @@ public class MainActivity extends Activity {
         injectJsonCallback("__onSilentPortalResult", safe);
     }
 
+    private void startSilentExamSync(final String term) {
+        Diag.add("silentExam", "开始静默教务考试同步 term=" + term);
+        destroySilentWeb();
+        silentDone = false;
+
+        silentWeb = new WebView(this);
+        WebSettings s = silentWeb.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+        try {
+            android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
+            if (cm != null) {
+                cm.setAcceptCookie(true);
+                if (Build.VERSION.SDK_INT >= 21) {
+                    cm.setAcceptThirdPartyCookies(silentWeb, true);
+                }
+            }
+        } catch (Throwable ignored) {}
+
+        silentWeb.setWebViewClient(new WebViewClient() {
+            private boolean grabTriggered = false;
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return false;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, final String url) {
+                if (silentDone || silentWeb == null || url == null) return;
+                Diag.add("silentExam", "onPageFinished " + url);
+                if (url.indexOf("/cas/login") >= 0
+                        || url.indexOf("/auth/login") >= 0
+                        || url.indexOf("/jsxsd/xk/Login") >= 0) {
+                    finishSilentExamSync("{\"needLogin\":true,\"reason\":\"redirected_to_login\"}");
+                    return;
+                }
+                if (!grabTriggered && (url.indexOf("/jsxsd/framework/xsMain") >= 0 || url.indexOf("/jsxsd/xsks/") >= 0)) {
+                    grabTriggered = true;
+                    handler.postDelayed(new Runnable() {
+                        @Override public void run() {
+                            if (!silentDone && silentWeb != null) {
+                                silentWeb.evaluateJavascript(
+                                        PortalScripts.buildExamGrabJs("SilentExamBridge", term), null);
+                            }
+                        }
+                    }, 250);
+                }
+            }
+
+            @Override
+            public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
+                if (!silentDone && failingUrl != null
+                        && (failingUrl.indexOf("webvpn.csuft.edu.cn") >= 0 || failingUrl.indexOf("jwxt.csuft.edu.cn") >= 0)) {
+                    finishSilentExamSync("{\"needLogin\":true,\"reason\":\"net_err_" + errorCode + "\"}");
+                }
+            }
+        });
+        silentWeb.addJavascriptInterface(new Object() {
+            @JavascriptInterface
+            public void done(final String payload) {
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        finishSilentExamSync(payload);
+                    }
+                });
+            }
+        }, "SilentExamBridge");
+
+        handler.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (!silentDone) {
+                    finishSilentExamSync("{\"needLogin\":true,\"reason\":\"timeout\"}");
+                }
+            }
+        }, 12000);
+
+        silentWeb.loadUrl(PortalScripts.WEBVPN_JWXT_SSO);
+    }
+
+    private void finishSilentExamSync(String payload) {
+        if (silentDone) return;
+        silentDone = true;
+        destroySilentWeb();
+        String safe = (payload != null && payload.length() > 0) ? payload : "{\"needLogin\":true}";
+        Diag.add("silentExam", "完成 bytes=" + safe.length());
+        injectJsonCallback("__onSilentExamResult", safe);
+    }
+
     private void destroySilentWeb() {
         if (silentWeb != null) {
             try {
@@ -686,6 +801,16 @@ public class MainActivity extends Activity {
                     if (payload != null && payload.length() > 0) {
                         Diag.add("main", "读到大 JSON " + payload.length() + " 字节");
                         injectJsonCallback("__importPortal", payload);
+                    }
+                } catch (Throwable ignored) {}
+            }
+            String examPath = data.getStringExtra("examPayloadPath");
+            if (examPath != null) {
+                try {
+                    String examPayload = readFile(examPath);
+                    if (examPayload != null && examPayload.length() > 0) {
+                        Diag.add("main", "读到考试 JSON " + examPayload.length() + " 字节");
+                        injectJsonCallback("__importExams", examPayload);
                     }
                 } catch (Throwable ignored) {}
             }

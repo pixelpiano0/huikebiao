@@ -1,7 +1,14 @@
 package cn.dsh.kebiao;
 
-/** 门户课表抓取与并发教学周查询脚本（供交互式登录页与后台静默刷新共用） */
+import org.json.JSONObject;
+
+/** 门户课表抓取、教学周查询与强智教务考试安排抓取脚本（供交互式登录页与后台静默刷新共用） */
 public final class PortalScripts {
+
+    /** 校内外通用的 WebVPN 导航首页与教务系统单点登录（SSO）入口 */
+    public static final String WEBVPN_HOME = "https://webvpn.csuft.edu.cn/site-nav/home";
+    public static final String WEBVPN_JWXT_SSO = "https://http-jwxt-csuft-edu-cn-80.webvpn.csuft.edu.cn/jsxsd/sso.jsp";
+    public static final String DIRECT_JWXT_SSO = "http://jwxt.csuft.edu.cn/jsxsd/sso.jsp";
 
     private PortalScripts() {}
 
@@ -104,5 +111,88 @@ public final class PortalScripts {
             "  }\n" +
             "})();";
     }
-}
 
+    /**
+     * 在已登录的强智教务系统同源上下文（WebVPN 或校内直连 /jsxsd/）中抓取考试安排与随堂考试 JSON：
+     * - 自动从 xsMainV.htmlx 顶栏或 /jsxsd/xsks/xsksap_query 识别当前默认学年学期及可选学期列表；
+     * - 并发请求 /jsxsd/xsks/xsksap_list（统考/期末安排）与 /jsxsd/xsks/xsstk_list（随堂考试）。
+     */
+    public static String buildExamGrabJs(String bridgeObj, String requestedTerm) {
+        String qTerm = JSONObject.quote(requestedTerm == null ? "" : requestedTerm.trim());
+        return "(async function(){\n" +
+            "  try {\n" +
+            "    var reqTerm = " + qTerm + ";\n" +
+            "    function calcTerm() {\n" +
+            "      var d = new Date(), y = d.getFullYear(), m = d.getMonth() + 1;\n" +
+            "      if (m >= 8) return y + '-' + (y + 1) + '-1';\n" +
+            "      if (m === 1) return (y - 1) + '-' + y + '-1';\n" +
+            "      return (y - 1) + '-' + y + '-2';\n" +
+            "    }\n" +
+            "    var detected = '';\n" +
+            "    try {\n" +
+            "      var bt = (document.body && document.body.innerText) || '';\n" +
+            "      var bm = /(20\\d{2}-20\\d{2}-[12])/.exec(bt);\n" +
+            "      if (bm) detected = bm[1];\n" +
+            "    } catch (e) {}\n" +
+            "    var terms = [], seen = {};\n" +
+            "    function addTerm(t) { if (t && /^20\\d{2}-20\\d{2}-[12]$/.test(t) && !seen[t]) { seen[t] = 1; terms.push(t); } }\n" +
+            "    try {\n" +
+            "      var qr = await fetch('/jsxsd/xsks/xsksap_query', {credentials: 'include'});\n" +
+            "      if (qr.url && (qr.url.indexOf('/cas/login') >= 0 || qr.url.indexOf('/auth/login') >= 0)) {\n" +
+            "        " + bridgeObj + ".done(JSON.stringify({needLogin:true, reason:'query_redirect_cas'}));\n" +
+            "        return;\n" +
+            "      }\n" +
+            "      var qhtml = await qr.text();\n" +
+            "      if (qhtml.indexOf('xsksap') < 0 && (qhtml.indexOf('账号密码登录') >= 0 || qhtml.indexOf('LoginToXk') >= 0)) {\n" +
+            "        " + bridgeObj + ".done(JSON.stringify({needLogin:true, reason:'query_login_html'}));\n" +
+            "        return;\n" +
+            "      }\n" +
+            "      var sm = /<option[^>]*selected[^>]*value=[\"'](20\\d{2}-20\\d{2}-[12])[\"']/i.exec(qhtml)\n" +
+            "            || /<option[^>]*value=[\"'](20\\d{2}-20\\d{2}-[12])[\"'][^>]*selected/i.exec(qhtml)\n" +
+            "            || /value=[\"'](20\\d{2}-20\\d{2}-[12])[\"']/i.exec(qhtml);\n" +
+            "      if (sm && sm[1]) detected = sm[1];\n" +
+            "      var reAll = /(20\\d{2}-20\\d{2}-[12])/g, am;\n" +
+            "      while ((am = reAll.exec(qhtml))) addTerm(am[1]);\n" +
+            "    } catch (e) {}\n" +
+            "    if (!detected) detected = calcTerm();\n" +
+            "    addTerm(detected);\n" +
+            "    var baseY = parseInt(detected.slice(0, 4), 10) || new Date().getFullYear();\n" +
+            "    for (var dy = 0; dy >= -3; dy--) {\n" +
+            "      var y0 = baseY + dy;\n" +
+            "      addTerm(y0 + '-' + (y0 + 1) + '-2');\n" +
+            "      addTerm(y0 + '-' + (y0 + 1) + '-1');\n" +
+            "    }\n" +
+            "    terms.sort().reverse();\n" +
+            "    var term = reqTerm || detected;\n" +
+            "    addTerm(term);\n" +
+            "    var u1 = '/jsxsd/xsks/xsksap_list?pageNum=1&pageSize=100&xnxqid=' + encodeURIComponent(term) + '&xqlb=';\n" +
+            "    var u2 = '/jsxsd/xsks/xsstk_list?pageNum=1&pageSize=100&xnxqid=' + encodeURIComponent(term) + '&kslb=';\n" +
+            "    var resArr = await Promise.all([\n" +
+            "      fetch(u1, {credentials: 'include', headers: {'X-Requested-With': 'XMLHttpRequest'}}).then(function(r){ return r.text(); }),\n" +
+            "      fetch(u2, {credentials: 'include', headers: {'X-Requested-With': 'XMLHttpRequest'}}).then(function(r){ return r.text(); })['catch'](function(){ return '{}'; })\n" +
+            "    ]);\n" +
+            "    var t1 = (resArr[0] || '').trim(), t2 = (resArr[1] || '').trim();\n" +
+            "    if (!t1 || t1.charAt(0) === '<') {\n" +
+            "      " + bridgeObj + ".done(JSON.stringify({needLogin:true, reason:'list_not_json'}));\n" +
+            "      return;\n" +
+            "    }\n" +
+            "    var j1 = JSON.parse(t1);\n" +
+            "    var j2 = {}; try { if (t2 && t2.charAt(0) === '{') j2 = JSON.parse(t2); } catch (e) {}\n" +
+            "    if (j1 && j1.code !== undefined && j1.code !== 0) {\n" +
+            "      " + bridgeObj + ".done(JSON.stringify({fatal: j1.msg || ('教务接口返回 code=' + j1.code)}));\n" +
+            "      return;\n" +
+            "    }\n" +
+            "    " + bridgeObj + ".done(JSON.stringify({\n" +
+            "      ok: true,\n" +
+            "      term: term,\n" +
+            "      activeTerm: detected,\n" +
+            "      terms: terms.slice(0, 10),\n" +
+            "      unified: (j1 && Array.isArray(j1.data)) ? j1.data : [],\n" +
+            "      inclass: (j2 && Array.isArray(j2.data)) ? j2.data : []\n" +
+            "    }));\n" +
+            "  } catch (e) {\n" +
+            "    " + bridgeObj + ".done(JSON.stringify({fatal: '' + e}));\n" +
+            "  }\n" +
+            "})();";
+    }
+}

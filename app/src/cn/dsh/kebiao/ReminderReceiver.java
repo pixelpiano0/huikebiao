@@ -122,7 +122,10 @@ public class ReminderReceiver extends BroadcastReceiver {
 
             JSONArray periods = root.optJSONArray("periods");
             JSONArray courses = root.optJSONArray("courses");
-            if (periods == null || courses == null || courses.length() == 0) {
+            JSONArray exams = root.optJSONArray("exams");
+            boolean hasCourses = courses != null && courses.length() > 0;
+            boolean hasExams = exams != null && exams.length() > 0;
+            if (periods == null || (!hasCourses && !hasExams)) {
                 cancelAlarm(c, am);
                 return;
             }
@@ -139,7 +142,7 @@ public class ReminderReceiver extends BroadcastReceiver {
                 String ds = String.format(Locale.US, "%04d-%02d-%02d",
                         dayCal.get(Calendar.YEAR), dayCal.get(Calendar.MONTH) + 1, dayCal.get(Calendar.DAY_OF_MONTH));
 
-                for (int i = 0; i < courses.length(); i++) {
+                for (int i = 0; courses != null && i < courses.length(); i++) {
                     JSONObject o = courses.optJSONObject(i);
                     if (o == null) continue;
                     if (o.optInt("day", 0) != isoDow) continue;
@@ -194,6 +197,35 @@ public class ReminderReceiver extends BroadcastReceiver {
                         bestBody = leadMins + " 分钟后开始 · " + startHm + (endHm.length() > 0 ? "–" + endHm : "")
                                 + (room.length() > 0 ? " · " + room : "")
                                 + "（第 " + startP + (span > 1 ? "–" + (startP + span - 1) : "") + " 节）";
+                    }
+                }
+
+                for (int j = 0; exams != null && j < exams.length(); j++) {
+                    JSONObject ex = exams.optJSONObject(j);
+                    if (ex == null || !ds.equals(ex.optString("date", ""))) continue;
+                    String st = ex.optString("start", "");
+                    if (st.length() < 4 || st.indexOf(':') <= 0) continue;
+                    String[] spHm = st.split(":");
+                    Calendar exCal = (Calendar) dayCal.clone();
+                    exCal.set(Calendar.HOUR_OF_DAY, Integer.parseInt(spHm[0]));
+                    exCal.set(Calendar.MINUTE, Integer.parseInt(spHm[1]));
+                    exCal.set(Calendar.SECOND, 0);
+                    exCal.set(Calendar.MILLISECOND, 0);
+                    long triggerMs = exCal.getTimeInMillis() - leadMins * 60_000L;
+                    if (triggerMs <= now + 3000L) continue;
+                    if (triggerMs < bestTrigger) {
+                        bestTrigger = triggerMs;
+                        String name = ex.optString("name", "考试");
+                        String et = ex.optString("end", "");
+                        String camp = ex.optString("examCampus", "");
+                        String rm = ex.optString("room", "");
+                        String seat = ex.optString("seatNo", "");
+                        String loc = (camp.length() > 0 ? camp + "校区 " : "") + rm;
+                        bestKey = "exam:" + ex.optString("id", name) + "@" + ds + "@" + st;
+                        bestTitle = "即将考试：" + name;
+                        bestBody = leadMins + " 分钟后开考 · " + st + (et.length() > 0 ? "–" + et : "")
+                                + (loc.trim().length() > 0 ? " · " + loc.trim() : "")
+                                + (seat.length() > 0 ? "（座位 " + seat + "）" : "");
                     }
                 }
                 if (bestTrigger < Long.MAX_VALUE) break; // 当天已找到最早一节，无需往更远天找

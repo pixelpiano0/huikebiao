@@ -15,7 +15,13 @@ function switchTab(tab) {
   const titles = { week: '本周课表', today: '今天', agenda: '日程', checkin: '平安打卡', settings: '设置' };
   if (tab !== 'week') {
     $('#barTitle').textContent = titles[tab] || '绘课表';
-    $('#barSub').textContent = tab === 'checkin' ? '与课表共享统一身份认证 · 夜间自动打卡' : '';
+    if (tab === 'checkin') {
+      $('#barSub').textContent = '与课表共享统一身份认证 · 夜间自动打卡';
+    } else if (tab === 'agenda' && typeof updateAgendaHeaderSub === 'function') {
+      updateAgendaHeaderSub();
+    } else {
+      $('#barSub').textContent = '';
+    }
   }
   document.querySelectorAll('#btnNewTask,#btnThisWeek,#btnImportTop').forEach(b => b.style.display = tab === 'week' ? '' : 'none');
   const ckLogBtn = $('#btnCheckinLog');
@@ -76,6 +82,8 @@ document.addEventListener('click', ev => {
     '[data-pref-toggle]', '[data-remind-min]', '[data-wtheme]', '[data-walpha]',
     '[data-week]', '[data-gedit]', '[data-gdel]', '[data-gdone]',
     '[data-gev-edit]', '[data-gev-del]', '[data-gev-done]', '[data-tdetail]',
+    '[data-agenda-sub]', '[data-exam-detail]', '#today-go-exams',
+    '#btn-sync-exams', '#btn-open-exam-web', '#btn-toggle-examgrid',
     '[data-ck-toggle]', '[data-ck-rec-err]', '#ck-hero-err',
     '#btnCheckinLog', '#ck-open-logs', '#ck-run-now', '#ck-query-now',
     '#ck-auth-unified', '#ck-auth-reuse', '#ck-auth-sms', '#ck-auth-logout',
@@ -86,6 +94,30 @@ document.addEventListener('click', ev => {
     '#empty-import', '#empty-add', '#empty-demo', '#btn-diag', '#btn-widget', '#barTitleWrap'
   ].join(','));
   if (!t) return;
+
+  // 日程子栏与教务考试路由处理
+  if (t.dataset.agendaSub) {
+    state.agendaSub = t.dataset.agendaSub;
+    renderAgenda();
+    return;
+  }
+  if (t.id === 'today-go-exams') {
+    state.agendaSub = 'exams';
+    switchTab('agenda');
+    return;
+  }
+  if (t.dataset.examDetail) {
+    return openExamDetail(t.dataset.examDetail);
+  }
+  if (t.id === 'btn-sync-exams') return triggerExamSync(false);
+  if (t.id === 'btn-open-exam-web') return triggerExamSync(true);
+  if (t.id === 'btn-toggle-examgrid') {
+    data.prefs = Object.assign({}, DEFAULT_PREFS, data.prefs || {});
+    data.prefs.examInGrid = data.prefs.examInGrid === false;
+    save(); refresh();
+    toast(data.prefs.examInGrid ? '已开启：教务考试同步显示在考试周课表' : '已关闭考试周课表联动');
+    return;
+  }
 
   // 平安打卡路由处理
   if (t.id === 'ck-hero-err') {
@@ -352,6 +384,15 @@ window.__importPortal = function (raw) {
 window.__onSilentPortalResult = function (raw) {
   setSyncBtnBusy(false);
   setTimeout(function () { importFromPortal(raw, { silent: true }); }, 20);
+};
+
+window.__importExams = function (raw) {
+  state.examSyncing = false;
+  setTimeout(function () { applyImportedExams(raw, { silent: false }); }, 20);
+};
+
+window.__onSilentExamResult = function (raw) {
+  setTimeout(function () { applyImportedExams(raw, { silent: true, term: data.examTerm }); }, 20);
 };
 
 window.__onNotifPermResult = function (granted) {

@@ -3,8 +3,8 @@
 set -e
 
 REPO_ROOT="$(cd "$(dirname "$0")" && pwd)"
-VERSION_NAME=${1:-1.1.1}
-VERSION_CODE=${2:-78}
+VERSION_NAME=${1:-1.2.0}
+VERSION_CODE=${2:-79}
 
 echo "[0/7] 合并模块化前端源码 (v$VERSION_NAME)"
 bash "$REPO_ROOT/scripts/bundle-web.sh" "$VERSION_NAME"

@@ -27,6 +27,7 @@ const DEFAULT_PREFS = {
   reminderMins: 0,          // 0=关闭, 10/15/20/30=课前提前分钟数
   reminderCustom: true,     // 自建任务是否也提醒
   agendaInGrid: true,       // 带具体时间的「日程」映射显示在周课表
+  examInGrid: true,         // 教务「考试信息」自动映射显示在考试周课表
   silentRefresh: true,      // 优先静默同步门户并对比调课差异
   autoSyncPeriods: true,    // 导入门户时自动校准节次作息时间
   widgetTheme: 'light',     // 'light' | 'dark' | 'follow'
@@ -38,9 +39,34 @@ const DEFAULT_DATA = {
   periods: JSON.parse(JSON.stringify(CSUFT_DEFAULT_PERIODS)),
   courses: [],
   events: [],
+  exams: [],
+  examTerm: '',
+  examTerms: [],
+  examUpdatedAt: '',
   prefs: Object.assign({}, DEFAULT_PREFS)
 };
 const clone = o => JSON.parse(JSON.stringify(o));
+
+function defaultAcademicTerm() {
+  const d = new Date(), y = d.getFullYear(), m = d.getMonth() + 1;
+  if (m >= 8) return `${y}-${y + 1}-1`;
+  if (m === 1) return `${y - 1}-${y}-1`;
+  return `${y - 1}-${y}-2`;
+}
+
+function recentAcademicTerms(anchorTerm) {
+  const set = new Set();
+  if (anchorTerm && /^\d{4}-\d{4}-[12]$/.test(anchorTerm)) set.add(anchorTerm);
+  const def = defaultAcademicTerm();
+  set.add(def);
+  const baseY = parseInt((anchorTerm || def).slice(0, 4), 10) || new Date().getFullYear();
+  for (let dy = 0; dy >= -3; dy--) {
+    const y0 = baseY + dy;
+    set.add(`${y0}-${y0 + 1}-2`);
+    set.add(`${y0}-${y0 + 1}-1`);
+  }
+  return Array.from(set).sort().reverse();
+}
 
 function load() {
   try {
@@ -49,6 +75,10 @@ function load() {
     const d = JSON.parse(raw);
     if (!d || !Array.isArray(d.courses) || !Array.isArray(d.periods) || !d.periods.length) return clone(DEFAULT_DATA);
     d.events = Array.isArray(d.events) ? d.events : [];
+    d.exams = Array.isArray(d.exams) ? d.exams : [];
+    d.examTerm = d.examTerm || '';
+    d.examTerms = Array.isArray(d.examTerms) ? d.examTerms : [];
+    d.examUpdatedAt = d.examUpdatedAt || '';
     d.prefs = Object.assign({}, DEFAULT_PREFS, d.prefs || {});
     return d;
   } catch (e) { return clone(DEFAULT_DATA); }
@@ -57,9 +87,11 @@ function load() {
 let data = load();
 const state = {
   tab: 'week',
+  agendaSub: 'events',
   weekOffset: 0,
   theme: localStorage.getItem('tt-theme') || 'light',
-  syncing: false
+  syncing: false,
+  examSyncing: false
 };
 const uid = () => 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
@@ -217,38 +249,68 @@ function toggleEventDone(id, dateStr) {
   return nowDone;
 }
 
-/** 将某一周内带具体钟点的「日程」转换为周课表可渲染的虚拟块 */
+/** 将某一周内带具体钟点的「日程」与「教务考试」转换为周课表可渲染的虚拟块 */
 function agendaEventsForWeek(mon) {
-  if (!data.prefs || !data.prefs.agendaInGrid) return [];
+  const showAgenda = !!(data.prefs && data.prefs.agendaInGrid);
+  const showExam = !data.prefs || data.prefs.examInGrid !== false;
+  if (!showAgenda && !showExam) return [];
   const out = [];
   for (let i = 0; i < 7; i++) {
     const d = addDays(mon, i);
     const ds = ymd(d);
     const day = i + 1;
-    (data.events || []).forEach(ev => {
-      if (!ev.start || !/^\d{1,2}:\d{2}$/.test(ev.start)) return;
-      if (!eventOnDate(ev, d)) return;
-      const sMin = hm2min(ev.start);
-      const eMin = (ev.end && /^\d{1,2}:\d{2}$/.test(ev.end) && hm2min(ev.end) > sMin) ? hm2min(ev.end) : (sMin + 45);
-      const start = Math.min(Math.max(1, minutesToPeriodStart(sMin)), data.periods.length);
-      const endP = Math.max(start, minutesToPeriodEnd(eMin));
-      const span = Math.min(data.periods.length - start + 1, Math.max(1, endP - start + 1));
-      out.push({
-        id: 'ag:' + ev.id + ':' + ds,
-        eventId: ev.id,
-        eventDate: ds,
-        fromAgenda: true,
-        custom: true,
-        name: ev.title,
-        room: ev.note || (ev.start + (ev.end ? '–' + ev.end : '')),
-        day,
-        start,
-        span,
-        hue: 35,
-        dates: [ds],
-        doneDates: Array.isArray(ev.doneDates) ? ev.doneDates.slice() : []
+    if (showAgenda) {
+      (data.events || []).forEach(ev => {
+        if (!ev.start || !/^\d{1,2}:\d{2}$/.test(ev.start)) return;
+        if (!eventOnDate(ev, d)) return;
+        const sMin = hm2min(ev.start);
+        const eMin = (ev.end && /^\d{1,2}:\d{2}$/.test(ev.end) && hm2min(ev.end) > sMin) ? hm2min(ev.end) : (sMin + 45);
+        const start = Math.min(Math.max(1, minutesToPeriodStart(sMin)), data.periods.length);
+        const endP = Math.max(start, minutesToPeriodEnd(eMin));
+        const span = Math.min(data.periods.length - start + 1, Math.max(1, endP - start + 1));
+        out.push({
+          id: 'ag:' + ev.id + ':' + ds,
+          eventId: ev.id,
+          eventDate: ds,
+          fromAgenda: true,
+          custom: true,
+          name: ev.title,
+          room: ev.note || (ev.start + (ev.end ? '–' + ev.end : '')),
+          day,
+          start,
+          span,
+          hue: 35,
+          dates: [ds],
+          doneDates: Array.isArray(ev.doneDates) ? ev.doneDates.slice() : []
+        });
       });
-    });
+    }
+    if (showExam) {
+      (data.exams || []).forEach(ex => {
+        if (!ex || ex.date !== ds || !ex.start || !/^\d{1,2}:\d{2}$/.test(ex.start)) return;
+        const sMin = hm2min(ex.start);
+        const eMin = (ex.end && /^\d{1,2}:\d{2}$/.test(ex.end) && hm2min(ex.end) > sMin) ? hm2min(ex.end) : (sMin + 120);
+        const start = Math.min(Math.max(1, minutesToPeriodStart(sMin)), data.periods.length);
+        const endP = Math.max(start, minutesToPeriodEnd(eMin));
+        const span = Math.min(data.periods.length - start + 1, Math.max(1, endP - start + 1));
+        const locTxt = [ex.examCampus, ex.room, ex.seatNo ? ('座' + ex.seatNo) : ''].filter(Boolean).join(' ');
+        out.push({
+          id: 'ex:' + ex.id + ':' + ds,
+          examId: ex.id,
+          examDate: ds,
+          fromExam: true,
+          custom: true,
+          name: ex.name,
+          room: locTxt || (ex.start + (ex.end ? '–' + ex.end : '')),
+          day,
+          start,
+          span,
+          hue: 4,
+          dates: [ds],
+          doneDates: []
+        });
+      });
+    }
   }
   return out;
 }
@@ -330,6 +392,40 @@ function buildIcsCalendar() {
     if (ev.repeat === 'weekly') lines.push('RRULE:FREQ=WEEKLY;COUNT=16');
     lines.push('SUMMARY:' + icsEscape('[日程] ' + ev.title));
     if (ev.note) lines.push('DESCRIPTION:' + icsEscape(ev.note));
+    lines.push('END:VEVENT');
+  });
+
+  (data.exams || []).forEach(ex => {
+    if (!ex || !ex.date) return;
+    count++;
+    lines.push('BEGIN:VEVENT');
+    lines.push('UID:exam-' + ex.id + '@huikebiao.local');
+    lines.push('DTSTAMP:' + stamp);
+    if (ex.start && /^\d{1,2}:\d{2}$/.test(ex.start)) {
+      const endHm = (ex.end && /^\d{1,2}:\d{2}$/.test(ex.end)) ? ex.end : min2hm(hm2min(ex.start) + 120);
+      lines.push('DTSTART;TZID=Asia/Shanghai:' + toIcsLocalDT(ex.date, ex.start));
+      lines.push('DTEND;TZID=Asia/Shanghai:' + toIcsLocalDT(ex.date, endHm));
+    } else {
+      const d0 = ex.date.replace(/-/g, '');
+      const d1 = ymd(addDays(parseYmd(ex.date), 1)).replace(/-/g, '');
+      lines.push('DTSTART;VALUE=DATE:' + d0);
+      lines.push('DTEND;VALUE=DATE:' + d1);
+    }
+    lines.push('SUMMARY:' + icsEscape('[考试] ' + ex.name));
+    const loc = [ex.examCampus ? (ex.examCampus + '校区') : '', ex.room || ''].filter(Boolean).join(' ');
+    if (loc) lines.push('LOCATION:' + icsEscape(loc));
+    const desc = [];
+    if (ex.seatNo) desc.push('座位号：' + ex.seatNo);
+    if (ex.sessionCode) desc.push('场次：' + ex.sessionCode);
+    if (ex.teacher) desc.push('教师：' + ex.teacher);
+    if (ex.courseCode) desc.push('课号：' + ex.courseCode);
+    if (ex.remark) desc.push('备注：' + ex.remark);
+    if (desc.length) lines.push('DESCRIPTION:' + icsEscape(desc.join(' · ')));
+    lines.push('BEGIN:VALARM');
+    lines.push('ACTION:DISPLAY');
+    lines.push('DESCRIPTION:' + icsEscape('考试即将开始：' + ex.name + (loc ? ' @ ' + loc : '')));
+    lines.push('TRIGGER:-PT30M');
+    lines.push('END:VALARM');
     lines.push('END:VEVENT');
   });
 
